@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prompt Forge",
+    "description": "Prompt authoring for Anima and MiniMax H3: prompt_author, prompt_compile, prompt_audit, prompt_expand, prompt_reverse, catalog search and profile management."
+  }
+}

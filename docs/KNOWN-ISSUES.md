@@ -705,6 +705,102 @@ means documented behavior with no code change required.
     `tests/pe-framework/llm/subagent-v2.test.ts`、`npm run verify:host-shape`。
 - **设计稿**: `plugins/prompt-forge/docs/specs/2026-11-23-role-workflow-design.md`。
 
+## 32. prompt-forge 的 peer 版本把整行钉死在预检上 — 预设健康、14 工具全空 `[FIXED]`
+
+- **Where**: `plugins/prompt-forge/package.json`（`engines` / `peerDependencies`）；
+  闸门 `plugins/prompt-forge/scripts/verify-manifest-compat.mjs`。
+- **What**: 症状与 #30 一模一样——预设在菜单里、能选中、3 个 camera skill 与 3 个 CLI
+  工具都正常，但 prompt-forge 的 14 个工具一个都没有；区别是**这次插件代码完全没问题**，
+  `npm run verify:host-shape` 照样报 `ACTIVATED / 14 PRESENT`。
+- **Why**: DSH 在挂载 profile / preset 的每一行之前跑兼容性预检
+  （`dsh-app-boot/src/compatibility-preflight.ts` → `plugin-compatibility.ts`）。
+  规则：**manifest 有 `engines.dsh` 就只看它，peerDependencies 被完全忽略**；
+  没有 `engines.dsh` 时，逐个校验所有 `@deepseek-ai/dsh` / `@deepseek-ai/dsh-*`
+  的 peer 范围。
+  本包 manifest 恰好没有 `engines.dsh`，只有四个 peer 写着 `^0.1.1-rc.2`——那是
+  commit `e99cc5b`（插件改名 prompt-forge 那次）写下插件时的 host 版本。运行时早已是
+  `0.2.2-rc.5`，而 `^0.1.1-rc.2` 的 caret 锁在 0.1.x，四个 peer 全部不满足。
+  判定失败后走 `deny(row, reason)`：`row.disabled = true` + 一行
+  `process.stderr.write("dsh: disabling profile plugin …")`。
+  致命的一步在 `auditRows()`：第一行就是 `if (entry.disabled) continue;`——
+  被禁用的行**既不进 failed 也不进 pending**，于是 `agentPresets.list()` 的 `broken`
+  是空的，预设 UI 显示健康、不报错，只是工具没注册。
+- **为什么之前没抓到**: `verify-host-shape` 直接 `import` dist 挂到假 host 上，
+  **完全绕过 `prepareProfileEntries`**——它守的是 apply 期那道门，而这次失败发生在
+  apply 之前。b85cc33（修 #30）对 `package.json` 只加了 `"verify:host-shape"` 一行
+  script，peerDependencies 一个字符都没动。
+- **为什么 camera 能用而 prompt-forge 不能用**: `comfyui-loader` 那行解析到预设根
+  `package.json`，它只有 `name` / `version`，无 engines、无 peerDependencies → 放行。
+  同一个预设里两条插件行，一条过一条被禁。
+- **Impact**: 用户拿到的是 agent 手写的草稿，不是 `prompt_author` 出稿；而所有可见信号
+  都说预设正常，误诊成本极高（#30 里甚至被误判成「只有两条 MCP 连接」）。
+- **Fix**:
+  - `plugins/prompt-forge/package.json` 加 `"engines": { "dsh": ">=0.2.2-rc.5 <0.3.0", "node": ">=18" }`。
+    `engines.dsh` 是**独占判定**，加了之后 peer 不再参与预检；以后 host 升级只需要改这一个范围。
+    注：DSH 自家包多数并不写 `engines.dsh`（`dsh` 只有 `{"node":">=24.9.0"}`），
+    这个字段实际是给第三方插件用的显式逃生门，不是官方惯例。
+  - **回归闸门** `npm run verify:manifest-compat`：读**本机正在运行的 dsh 版本**
+    （`DSH_INSTALL_DIR` 指向的 `app.asar` 内 `@deepseek-ai/dsh/package.json`，内联最小
+    asar 读取器解析；也支持 `DSH_RUNTIME_VERSION` 显式覆盖），用与 host 逐行对齐的
+    `unmetRequirements` 语义复核本包 manifest，断言它会被放行。host 升级或 manifest
+    漂移都会红。正反两向都验证过：当前通过；去掉 `engines.dsh` 立刻失败并列出四个未满足 peer。
+  - 备选（未采用）：放宽四个 peer 到 `>=0.1.1-rc.2 <0.3.0`（改动面大）；
+    或写精确版本豁免 `~/.dsh/profiles/desktop/compatibility.json`
+    （`{"@prompt-forge/dsh-plugin@0.2.0":["0.2.2-rc.5"]}`，插件或 host 每次变版本都要重授权）。
+
+## 33. 宿主 `dsh-settings` 不再导出 `settingsNamespace` — 链接期 SyntaxError 伪装成 "never started" `[FIXED]`
+
+- **Where**: `plugins/prompt-forge/src/pe-framework/compat/settings-namespace.ts`（新增）、
+  `src/pe-framework/profiles/storage-v2.ts`、`src/tools/prompt-author.ts`、`src/plugin/index.ts`；
+  闸门 `plugins/prompt-forge/scripts/verify-host-exports.mjs`。
+- **What**: 修完 #32（`engines.dsh`）后重启，预设里出现新文案
+  `prompt-forge (file:///…/plugins/prompt-forge/dist/src/plugin/index.js): never started`，
+  14 个工具依然没有。这次**不是**兼容性预检，是模块加载期就炸了。
+- **Why**: 插件三处静态 import 了 `@deepseek-ai/dsh-settings` 的 `settingsNamespace`
+  （`storage-v2.ts`、`prompt-author.ts`、`plugin/index.ts`）。宿主按**自己的版本**解析
+  插件对 `@deepseek-ai/dsh-*` 的裸导入——插件自己 `node_modules` 里的 0.1.1-rc.2 副本
+  不赢，跑赢的是宿主侧的 **0.2.2-rc.5**，而 0.2.2-rc.5 的导出面只剩
+  `SettingsConflictError / SettingsForms / redactSecrets`，
+  `settingsNamespace` 已经被删掉。于是 ESM **链接期**直接抛
+  `SyntaxError: The requested module '@deepseek-ai/dsh-settings' does not provide an
+  export named 'settingsNamespace'`，整棵插件模块图加载失败，
+  `cordis-plugin-loader` 的 `Entry._init()` 把它 catch 掉（只 `ctx.logger.error`）→
+  fiber 保持 undefined → `dsh-agent-preset-registry` 的 `auditRows()` 报出
+  `never started`（**没有 detail**，因为失败发生在 fiber 创建之前）。
+  实测 `settingsNamespace` 在 0.1.1-rc.2 里只是一个「校验命名空间名并返回字符串」的
+  纯函数（`/^[a-z][a-z0-9-]*$/`），没有任何宿主依赖语义。
+- **取证原文**（探针在 preset 行外包一层 wrapper 打出来的，否则看不到）：
+  ```
+  file:///…/dist/src/pe-framework/profiles/storage-v2.js:8
+  import { settingsNamespace } from '@deepseek-ai/dsh-settings';
+           ^^^^^^^^^^^^^^^^^
+  SyntaxError: The requested module '@deepseek-ai/dsh-settings' does not provide an export named 'settingsNamespace'
+  ```
+- **为什么这么难抓**: 三重静默叠在一起——
+  ① desktop 宿主不写 startup 日志（`reportStartupFailure` 只在 CLI 启动失败时触发）；
+  ② 宿主只在**子进程退出**时把截断的 stderr 拼进错误消息，宿主不崩就看不到；
+  ③ app-boot 的 diagnostic 只覆盖**顶层**条目，预设内的嵌套行失败既不落 stderr 也不落盘。
+  唯一有效的办法是在 preset 行**外面**包一层 wrapper `.mjs`，自己 `import` 真入口并在
+  失败时 `console.error` 原始异常。
+- **Impact**: 文案误导——`never started` 指向「没启动」，真实原因是「导入期链接失败」；
+  按「没启动」去查启动顺序会一直查不到。
+- **Fix**:
+  - 新增本地 shim `src/pe-framework/compat/settings-namespace.ts`：`settingsNamespace()`
+    复刻 0.1.1-rc.2 的校验语义（同样的正则、同样的 TypeError 文案）；
+    branded 类型用 `import type { SettingsNamespace } from '@deepseek-ai/dsh-settings'`
+    （**仅类型**，运行时被 TS 擦掉，不会再产生裸导入）。三处 import 全部改指本地 shim。
+  - `storage-v2.ts` 保留 `import type {} from '@deepseek-ai/dsh-settings'`：该包对 cordis
+    `Context` 的 `settings` 服务有类型增强，去掉会 TS2339。
+  - **回归闸门** `npm run verify:host-exports`：扫构建产物 `dist/src` 下所有 `.js` 的具名
+    导入（type-only 已被 TS 擦掉），逐个对照**宿主运行时**（`DSH_INSTALL_DIR` 指向的
+    `app.asar` 内 `@deepseek-ai` 目录，内联最小 asar 读取器解析导出面，支持
+    `export {}` / `export * from` 递归 / `export const|function|class` / default），
+    缺导出即 FAIL，并直接说明后果是「链接期 SyntaxError → 预设行 never started」。
+    正向输出：`OK: 宿主导出面齐全（@deepseek-ai/dsh-llm, @deepseek-ai/dsh-tools）——155 个构建文件、3 个具名导入全部命中`。
+  - 验证：真 desktop 宿主 + 探针，修复前 `broken` = `prompt-forge (…): never started`；
+    修复后 `broken = null`，inventory 里 `prompt-forge | enabled=True | fiberState=2`（ACTIVATED），
+    两个 disabled 的 compaction 行仍为 None（符合 disabled→跳过语义）。
+
 ---
 
 ---
@@ -733,5 +829,14 @@ is installed. Two consequences worth knowing:
 1. Fix the code (separate approved work item).
 2. Update the SKILL.md / docs if the behavior changed.
 3. Mark the entry `[FIXED]` (or `[MITIGATED]`) with what changed.
-4. Run `scripts/check_contracts.py`, `scripts/check_loader.mjs` and
-   `scripts/check_lockstep.py` to confirm the contracts still hold.
+4. Run `scripts/check_contracts.py`, `scripts/check_loader.mjs`,
+   `scripts/check_lockstep.py`,
+   `plugins/prompt-forge/scripts/verify-manifest-compat.mjs` and
+   `plugins/prompt-forge/scripts/verify-host-exports.mjs`
+   (or `npm --prefix plugins/prompt-forge run verify:manifest-compat` and
+   `npm --prefix plugins/prompt-forge run verify:host-exports`) to confirm the
+   contracts still hold. Those two are the only gates that model what the host
+   does *before* `apply` runs: `verify:manifest-compat` models DSH's compatibility
+   preflight (see #32) and `verify:host-exports` models the host's module-linking
+   surface (see #33). `verify:host-shape` deliberately bypasses both — it mounts
+   `dist` on a fake host, so it only covers the `apply`-time seams (#30).

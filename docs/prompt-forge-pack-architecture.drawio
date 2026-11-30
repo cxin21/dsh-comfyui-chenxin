@@ -1,0 +1,137 @@
+<mxfile host="dsh-drawai" agent="dsh-drawai" type="device">
+  <diagram id="dsh-drawai-page-1" name="Page-1">
+    <mxGraphModel dx="0" dy="0" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n1" value="prompt-forge · Model Pack 目录与依赖结构" style="rounded=0;whiteSpace=wrap;html=1;fontSize=22;fontStyle=1;fillColor=none;strokeColor=none;text=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="300" y="0" width="1000" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="n2" value="DSH host
+agent.cordis.yml → dist/src/plugin/index.js" style="rounded=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="560" y="70" width="480" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="n3" value="plugin/index.ts · apply(ctx, config)
+inject: tools · llm · settings · subagents" style="fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="560" y="140" width="480" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="n4" value="plugin/registry.ts
+PACKS = [anima, h3, …]　← 加模型只改这一行" style="fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="560" y="210" width="480" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="n5" value="tools/ — 14 个薄壳（委派给 pack，自身不含任何流程）" style="rounded=1;fillColor=#fafafa;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="80" y="300" width="1440" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" value="prompt_author · 预检 → registry.get(target) → pack.run() → 统一信封
+prompt_compile / prompt_audit · → pack.dialect + kernel/stage
+catalog_search / style_list / prompt_feedback / profile_list / minimax_scenario / catalog_build · → pack.knowledge · pack.styles · kernel/store" style="fillColor=none;strokeColor=none;align=left;verticalAlign=top;spacingLeft=4;" vertex="1" parent="1">
+          <mxGeometry x="110" y="345" width="1380" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="n7" value="packs/anima/" style="rounded=1;fillColor=#eef4fb;strokeColor=#6c8ebf;dashed=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="80" y="460" width="440" height="330" as="geometry" />
+        </mxCell>
+        <mxCell id="n8" value="dialect/ · 契约与能力声明
+pipeline/ · 五阶段编排（手写控制流）
+agents/ · 团队 5 角色 persona
+audit/ · 零 LLM 规则集
+knowledge/ · 词表 FTS5 + 向量
+styles/ · 风格预设族
+docs/ · 使用文档
+pack.ts · ModelPack 装配出口" style="fillColor=none;strokeColor=none;align=left;verticalAlign=top;spacingLeft=4;" vertex="1" parent="1">
+          <mxGeometry x="105" y="505" width="390" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="n9" value="persona 专属：writer 产出 tag 序列 + 权重序
+（20–40 tag，总长 ≤1200 字符）" style="fillColor=#ffffff;strokeColor=#6c8ebf;align=left;verticalAlign=middle;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="105" y="695" width="390" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="n10" value="packs/h3/" style="rounded=1;fillColor=#eef7ee;strokeColor=#82b366;dashed=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="560" y="460" width="440" height="330" as="geometry" />
+        </mxCell>
+        <mxCell id="n11" value="dialect/ · 契约与能力声明
+pipeline/ · S1→S2→闸门→S3→双轨→按镜修复
+agents/ · 团队 5 角色 persona
+audit/ · auditH3Full 规则集
+knowledge/ · tokenizer 计数
+checkpoint/ · await_user_approval 状态
+docs/ · 使用文档
+pack.ts · ModelPack 装配出口" style="fillColor=none;strokeColor=none;align=left;verticalAlign=top;spacingLeft=4;" vertex="1" parent="1">
+          <mxGeometry x="585" y="505" width="390" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="n12" value="persona 专属：writer 产出自然语言分镜 + 连续性
+（who 承接、动作接续、4–15 秒）" style="fillColor=#ffffff;strokeColor=#82b366;align=left;verticalAlign=middle;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="585" y="695" width="390" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="n13" value="packs/_template/" style="rounded=1;fillColor=#f7f7f7;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="460" width="440" height="330" as="geometry" />
+        </mxCell>
+        <mxCell id="n14" value="dialect/ · 空壳 + 注释
+pipeline/ · 空壳 + 注释
+agents/ · 空壳 + 注释
+audit/ · 空壳 + 注释
+knowledge/ · 可选
+docs/ · README 模板
+pack.ts · TODO 清单" style="fillColor=none;strokeColor=none;align=left;verticalAlign=top;spacingLeft=4;" vertex="1" parent="1">
+          <mxGeometry x="1065" y="505" width="390" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="n15" value="复制 → 填 persona → registry 加一行 → 完成" style="fillColor=#ffffff;strokeColor=#999999;align=left;verticalAlign=middle;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="1065" y="695" width="390" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="n16" value="kernel/ — 纯机械，不含任何流程；不允许出现 if (target === 'h3')" style="rounded=1;fillColor=#f5f0f7;strokeColor=#9673a6;dashed=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="80" y="910" width="1440" height="300" as="geometry" />
+        </mxCell>
+        <mxCell id="n17" value="llm/ · transport(team-only) · route(三环) · complete · cancel · json-extract
+workflow/ · engine(runRole·重试·改名·trace) · guard(嵌套) · registry
+steps/ · retryParse · parallel · fanOut · task-text 五槽位骨架
+stage/ · runStage 确定性内核（getDialect→normalize→compile→audit→budget）
+envelope/ · 信封骨架 · next_action · targetSlotHint
+safety/ · rating · boundaries（任何 LLM 之前）
+store/ · blueprint-repo · feedback-store
+resources/ · presetRoot · manifest(assertKnowledge)" style="fillColor=none;strokeColor=none;align=left;verticalAlign=top;spacingLeft=4;" vertex="1" parent="1">
+          <mxGeometry x="110" y="960" width="1380" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="n18" value="五槽位 taskText 骨架在此拼装 —— persona 正文由各 pack 提供，骨架不复制" style="fillColor=#ffffff;strokeColor=#9673a6;align=left;verticalAlign=middle;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="110" y="1155" width="1380" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="n19" value="assets/ — 数据资产，按 pack id 与 src/packs/&lt;id&gt;/ 一一对应" style="rounded=1;fillColor=#fdf8e8;strokeColor=#d6b656;dashed=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="80" y="1290" width="1440" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="n20" value="packs/anima/ · knowledge(tag-catalog.sqlite · tags.sqlite · 向量库) · styles(预设 json) · rubric/
+packs/h3/ · knowledge(tokenizer.json) · rubric/
+shared/ · 跨模型共用（36 张艺术指导卡 · 通用 profile）" style="fillColor=none;strokeColor=none;align=left;verticalAlign=top;spacingLeft=4;" vertex="1" parent="1">
+          <mxGeometry x="110" y="1335" width="1380" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="n21" value="✕ packs 之间禁止横向依赖 —— 同名角色各写各的 persona，差异留在明面上
+实线 = 运行时依赖　　虚线 = 构建期 / 可选依赖" style="rounded=0;whiteSpace=wrap;html=1;fontSize=13;fillColor=none;strokeColor=none;text=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="80" y="1450" width="1440" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" style="rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n2" target="n3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n3" target="n4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="注册工具" style="rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n4" target="n5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="委派" style="rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n5" target="n7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="委派" style="rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n5" target="n10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="脚手架" style="rounded=1;html=1;dashed=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n5" target="n13">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="调用积木" style="rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n7" target="n16">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="调用积木" style="rounded=1;html=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n10" target="n16">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="调用积木" style="rounded=1;html=1;dashed=1;edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;jettySize=auto;endArrow=classic;drawaiRoutingMode=manual;" edge="1" parent="1" source="n13" target="n16">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

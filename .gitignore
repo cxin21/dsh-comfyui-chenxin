@@ -44,3 +44,9 @@ assets/knowledge/minimax-h3-prompt/tokenizer.json
 # Internal agent/session artifacts (never ship)
 .agent-teams/
 .superpowers/
+
+# One-off migration backup tarballs (local only, never part of the artifact)
+.migration-backup/
+
+# Stray scratch canvas left at the repo root by the drawai tool
+/untitled.drawai

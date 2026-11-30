@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSubagentToolRunner, PIPELINE_TOOL_ALLOW } from '../../../src/pe-framework/llm/subagent-tool-runner.js';
+import { createSubagentToolRunner, PIPELINE_TOOL_ALLOW } from '../../../src/kernel/llm/subagent-tool-runner.js';
 
 /** mock host ctx：捕获 subagents.start 的 spawn opts */
 function mockCtx(outputText: string) {

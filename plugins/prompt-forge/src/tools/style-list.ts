@@ -1,7 +1,8 @@
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import { listStylePresets, loadStylePresets } from '../pe-framework/styles/registry.js';
-import { RATING_ORDER, type StyleCategory } from '../pe-framework/styles/schema.js';
-import type { Rating } from '../pe-framework/types.js';
+import { listStylePresets, loadStylePresets } from '../kernel/styles/registry.js';
+import { getPack, listPacks } from '../plugin/registry.js';
+import { RATING_ORDER, type StyleCategory } from '../kernel/styles/schema.js';
+import type { Rating } from '../kernel/types.js';
 import type { Config } from '../plugin/config.js';
 import type { Context } from '@deepseek-ai/cordis';
 
@@ -17,13 +18,10 @@ const CATEGORIES: readonly StyleCategory[] = [
   'graphic',
   'glamour_intimate',
 ];
-const APPLIES_TO = ['anima', 'h3', 'sd'] as const;
-
 /** 只读查询（无 LLM）：风格预设库检索（spec §9）→ JSON 摘要数组 */
 export function registerStyleListTool(_ctx: Context, _config: Config) {
-  // 审计 #5（2026-09-12）：描述条数不再硬编码——注册时经 loadStylePresets().presets.length
-  // 动态插值（registry 模块内缓存，注册期一次性零额外成本；库增减后重启自愈，消漂移类）。
-  const presetCount = loadStylePresets().presets.length;
+  const packs = listPacks().filter((pack) => pack.status === 'ready' && pack.styles).map((pack) => ({ id: pack.id, styles: pack.styles }));
+  const presetCount = loadStylePresets({ packs }).presets.length;
   return defineTool({
     name: 'style_list',
     description: `风格预设库查询（spec §9）：按 category/rating/applies_to/关键字过滤 ${presetCount} 条 v2 风格预设；只读零 LLM。rating 为会话内容分级上限（序 safe < sensitive < explicit，preset.rating ≤ 上限才可见），缺省不过滤。`,
@@ -34,7 +32,7 @@ export function registerStyleListTool(_ctx: Context, _config: Config) {
         enum: [...RATING_ORDER],
         description: '会话内容分级上限（safe/sensitive/explicit）：preset.rating ≤ 上限才可见；缺省不过滤',
       },
-      applies_to: { type: 'string', enum: [...APPLIES_TO], description: '适用模型过滤：anima/h3/sd' },
+      applies_to: { type: 'string', description: '适用 pack id；省略则合并共享预设与全部已就绪 pack' },
       query: { type: 'string', description: '关键字：匹配 id/name 子串（大小写不敏感）' },
     },
     output: {
@@ -56,15 +54,15 @@ export function registerStyleListTool(_ctx: Context, _config: Config) {
           throw new Error(`style_list: rating must be one of ${RATING_ORDER.join('/')}`);
         maxRating = r as Rating;
       }
-      let appliesTo: (typeof APPLIES_TO)[number] | undefined;
+      let pack: { id: string; styles?: { dir: string } } | undefined;
       if (args.applies_to !== undefined) {
-        const a = String(args.applies_to);
-        if (!(APPLIES_TO as readonly string[]).includes(a))
-          throw new Error('style_list: applies_to must be one of anima/h3/sd');
-        appliesTo = a as (typeof APPLIES_TO)[number];
+        const id = String(args.applies_to);
+        const selected = getPack(id);
+        if (!selected || selected.status !== 'ready') throw new Error(`style_list: applies_to pack 未装配或未就绪：${id}`);
+        pack = { id: selected.id, styles: selected.styles };
       }
       const query = args.query !== undefined && String(args.query).trim() !== '' ? String(args.query) : undefined;
-      const presets = listStylePresets({ category, maxRating, appliesTo, query });
+      const presets = listStylePresets({ category, maxRating, appliesTo: pack?.id, query }, pack ? { pack } : { packs });
       return JSON.stringify(
         presets.map((p) => ({
           id: p.id,

@@ -3,8 +3,8 @@
  * 纯可观测，零行为变更；mock catalog（纯函数注入 search），不依赖真库。
  */
 import { describe, expect, it } from 'vitest';
-import { compileAnima } from '../../../src/pe-framework/dialect/anima.js';
-import type { CatalogHit } from '../../../src/pe-framework/dialect/anima-catalog.js';
+import { compileAnima } from '../../../src/packs/anima/dialect/index.js';
+import type { CatalogHit } from '../../../src/packs/anima/knowledge/catalog.js';
 
 const hit = (match_type: CatalogHit['match_type'], prompt_form: string): CatalogHit => ({ match_type, prompt_form });
 

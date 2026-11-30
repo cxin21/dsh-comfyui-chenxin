@@ -21,8 +21,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerMinimaxTool } from '../../src/tools/minimax-scenario.js';
-import { runIterations } from '../../src/pe-framework/optimize/loop.js';
-import { recordGeneration, recordFeedback } from '../../src/pe-framework/feedback/store.js';
+import { runIterations } from '../../src/kernel/optimize/loop.js';
+import { recordGeneration, recordFeedback } from '../../src/kernel/store/feedback-store.js';
 import { stubCtx, runTool, textStream, type StubContext, type ToolDefLike } from '../plugin/helpers.js';
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
 

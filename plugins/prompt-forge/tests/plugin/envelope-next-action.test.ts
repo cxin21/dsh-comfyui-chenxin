@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeNextAction } from '../../src/pe-framework/render/envelope.js';
+import { computeNextAction } from '../../src/kernel/envelope/index.js';
 
 function stage(ok: boolean, gates: Array<{ rule: string; severity: string }>, advisories: string[]) {
   return { ok, gates, advisories, assumptions: [], result: {}, targetSlotHint: 't2v.prompt' } as any;

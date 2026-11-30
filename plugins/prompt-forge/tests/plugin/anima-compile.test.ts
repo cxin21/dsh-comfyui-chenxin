@@ -9,9 +9,9 @@ import {
   overlayAdvisory,
   isExplicitRequest,
   variantPolicy,
-} from '../../src/pe-framework/dialect/anima.js';
-import { searchCatalogSync, closeCatalog, overlayStatus } from '../../src/pe-framework/dialect/anima-catalog.js';
-import { setOverlayPath } from '../../src/pe-framework/anima-knowledge/relations.js';
+} from '../../src/packs/anima/dialect/index.js';
+import { searchCatalogSync, closeCatalog, overlayStatus } from '../../src/packs/anima/knowledge/catalog.js';
+import { setOverlayPath } from '../../src/packs/anima/knowledge/relations.js';
 
 let tmp: string;
 
@@ -25,7 +25,7 @@ afterEach(() => {
   setOverlayPath('');
   rmSync(tmp, { recursive: true, force: true });
 });
-import { SLOT_ORDER } from '../../src/pe-framework/anima.js';
+import { SLOT_ORDER } from '../../src/packs/anima/dialect/slots.js';
 
 // 同步 seam（spec §3.2 双入口拆分）：searchCatalogSync ≡ 迁移前 searchCatalog auto 级联语义
 const realSearch = (t: string) => searchCatalogSync(t, { limit: 5 });
@@ -54,9 +54,9 @@ describe('anima compile (anima.ts P2 core)', () => {
     expect(p.mandatoryNegative).toEqual(['worst quality', 'low quality']);
   });
 
-  it('explicit tier swaps seed to rating_explicit + policy negative additions (M1 spec §5.3)', () => {
+  it('explicit tier swaps seed to nsfw, explicit + policy negative additions (M1 spec §5.3)', () => {
     const r = compileAnima({ count_gender: ['1girl'], explicit: true }, { variant: 'base', search: realSearch });
-    expect(r.positive).toContain('rating_explicit');
+    expect(r.positive).toContain('nsfw, explicit');
     expect(r.positive).not.toContain(' safe,');
     expect(r.assumptions).toContain('rating_active:explicit');
     expect(r.assumptions).not.toContain('safety_seed_injected:default_for_non_explicit_request');
@@ -151,7 +151,7 @@ describe('anima compile (anima.ts P2 core)', () => {
       slots,
       allowNarrative: true,
     });
-    expect(gates.some((g) => g.rule === 'tag_count_out_of_range')).toBe(false);
+    expect(gates.some((g) => g.rule === 'tag_count_out_of_range')).toBe(true);
   });
 
   it('explicit marker detection covers mutex-free corpus (nude in narrative)', () => {

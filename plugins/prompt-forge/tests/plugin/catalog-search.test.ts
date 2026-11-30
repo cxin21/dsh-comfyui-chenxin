@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerCatalogSearchTool } from '../../src/tools/catalog-search.js';
 import { stubCtx, runTool } from './helpers.js';
-import { closeCatalog, searchCatalogSync, setVectorSearch } from '../../src/pe-framework/dialect/anima-catalog.js';
-import { setOverlayPath } from '../../src/pe-framework/anima-knowledge/relations.js';
+import { closeCatalog, searchCatalogSync, setVectorSearch } from '../../src/packs/anima/knowledge/catalog.js';
+import { setOverlayPath } from '../../src/packs/anima/knowledge/relations.js';
 
 const cfg = { temperature: 0.7 };
 const def = () => registerCatalogSearchTool(null as never, cfg as never);
@@ -24,6 +24,14 @@ afterEach(() => {
 });
 
 describe('catalog_search', () => {
+  it('defaults to anima and delegates catalog lookup to the selected pack', async () => {
+    const raw = JSON.parse(String(await runTool(stubCtx(), def(), { tag: 'silvery hair' })));
+    expect(raw.hits[0].match_type).toBe('canonical');
+    await expect(runTool(stubCtx(), def(), { target: 'h3', tag: 'silvery hair' })).rejects.toThrow(
+      'h3 pack 未提供 knowledge.catalog',
+    );
+  });
+
   it('canonical tag returns canonical hit with prompt_form', async () => {
     const raw = JSON.parse(String(await runTool(stubCtx(), def(), { tag: 'silvery hair' })));
     expect(raw.hits[0].match_type).toBe('canonical');

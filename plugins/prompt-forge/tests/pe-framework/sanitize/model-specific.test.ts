@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeModelSpecific } from '../../../src/pe-framework/sanitize/model-specific.js';
+import { sanitizeModelSpecific } from '../../../src/kernel/sanitize/model-specific.js';
 
 describe('sanitizeModelSpecific', () => {
   it('sanitizeLevel none → unchanged (deepseek)', () => {

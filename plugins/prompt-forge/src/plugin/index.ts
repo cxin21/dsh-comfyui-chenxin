@@ -1,12 +1,12 @@
 import z from '@deepseek-ai/schemastery';
 import type { Context } from '@deepseek-ai/cordis';
-import { settingsNamespace, type SettingsScope } from '@deepseek-ai/dsh-settings';
+import { settingsNamespace, type SettingsScope } from '../kernel/compat/settings-namespace.js';
 import { registerExpandTool } from '../tools/prompt-expand.js';
 import { registerReverseTool } from '../tools/prompt-reverse.js';
 import { registerMinimaxTool } from '../tools/minimax-scenario.js';
 import { registerProfileListTool, type ProfileScope } from '../tools/profile-list.js';
-import { registerAuthorTool, setAuthorIntentProvider } from '../tools/prompt-author.js';
-import { createDefaultIntentProvider } from '../pe-framework/intent/index.js';
+import { registerAuthorTool } from '../tools/prompt-author.js';
+import { RoleToolGuard } from '../kernel/grants/enforce.js';
 import { registerCompileTool } from '../tools/prompt-compile.js';
 import { registerCatalogSearchTool } from '../tools/catalog-search.js';
 import { registerCatalogRelationsTool } from '../tools/catalog-relations.js';
@@ -22,18 +22,21 @@ import {
   migrateLegacySettingsSection,
   registerOverridesNamespace,
   registerOrReuseNamespace,
-} from '../pe-framework/profiles/storage-v2.js';
-import '../pe-framework/dialect/anima.js';
-import '../pe-framework/dialect/h3.js';
-import { setPresetRoot } from '../pe-framework/resources/resolve.js';
+} from '../kernel/profiles/storage-v2.js';
+import '../packs/anima/dialect/index.js';
+import '../packs/h3/dialect/index.js';
+import { setPresetRoot } from '../kernel/resources/resolve.js';
+import { assemble, assertRegisteredTools } from './assemble.js';
 import { Config, type Config as ConfigShape } from './config.js';
 
 export const name = 'prompt-forge';
-// KNOWN-ISSUES #30（host dsh 0.2.2-rc.5）：subagents.start seam 已被移除，preset scope 下
-// apply 期硬接线会直接拒载（14 工具全灭）。intent/扩写/评审在调用期按 subagentsReady 分流，
-// 新 host 自动全走 ctx.llm 直连；'subagents' 不再进 inject（inject 只声明挂载期依赖，
-// 运行期 ctx.subagents 仍可经 scope 链解析，旧 host 行为不受影响）。
-export const inject = ['tools', 'llm', 'settings'];
+// #30（host 0.2.2-rc.5）：subagents.start seam 被移除后，apply 期硬接线会拒载——
+// transport 改为调用期按能力解析（#31 起 team-only，subagent-v2 走 startActivation）。
+// #40（2026-11-24 A/B 实测）：host 守卫代理对未声明 inject 的 ctx 属性**访问即抛**
+// （"cannot get property 'subagents' without inject"），可选链救不了——必须显式声明
+// 'subagents' 让 host 注入，否则 team-only 路径全线崩。host 无 subagents 服务的旧环境
+// 由 transport 层的 try/catch 探测兜底（探测失败=不可用，走 transport_unavailable 口径）。
+export const inject = ['tools', 'llm', 'settings', 'subagents'];
 export { Config };
 
 export function apply(ctx: Context, config: ConfigShape) {
@@ -60,46 +63,52 @@ export function apply(ctx: Context, config: ConfigShape) {
   // 内置覆盖层 namespace（Task 7 spec §7.1）→ 注入 profile_list 工具
   const overrides = registerOverridesNamespace(ctx);
 
-  // 模块槽与工具注册同一条 effect：cordis 同步执行，所以「先装 intent provider，再注册工具」仍成立。
-  // disposer 在卸载时逆序跑，工具先注销，四条槽再回到安全缺省，避免卸载后静默沿用旧 ctx。
+  // Pack and tool names are checked before host registration or role-guard mutation.
   ctx.effect(() => {
-    // 资源路径解析：显式 presetRoot 优先（其后 env / preset 布局 fallback 在 resolve 内部处理）
-    setPresetRoot(config.presetRoot);
-    // 注入 resolver 自定义 profile 源（兼证 Task 9 契约）
-    setCustomProfileSource(() => Object.entries(profileScope.get()).map(([id, profileJson]) => ({ id, profileJson })));
-    // Intent Provider 在 apply 期装配：模块槽与工具注册同生共死（卸载即回安全缺省）。
-    // 2026-11-22 关键修正（host 0.2.2-rc.5 拒载事故）：provider 的**构造**不再可能抛错。
-    // 旧实现把 createSubagentIntentProvider(ctx) 硬接线在 apply 期，而它的工厂级 guard
-    // （ctx.subagents.start 缺失即 throw）会让整包 14 个工具在预设里静默失能
-    // （预设在、其它插件在、只有 prompt-forge 没了）。
-    // 现在工厂只「绑定 ctx」，transport 在**调用期**按能力解析：
-    //   direct（ctx.llm.stream 直连，默认）→ subagent（PM_TRANSPORT=subagent 或 direct 不可用时回退）。
-    // 失败因此表现为单次调用的可观测错误，而不是挂载失败。
-    setAuthorIntentProvider(createDefaultIntentProvider(ctx));
-    // enable=false 必须同时作用于按 id 引用（resolveExpand/resolveReverse 走 findProfileById）
-    setBuiltinFilter((id) => overrides.all()[id]?.enabled === false);
+    assemble();
+    const roleGuardRef: { current?: RoleToolGuard } = {};
+    const tools = [
+      registerExpandTool(ctx, config),
+      registerReverseTool(ctx, config),
+      registerMinimaxTool(ctx, config),
+      registerProfileListTool(ctx, config, { scope: profileScope, overrides }),
+      registerAuthorTool(ctx, config, () => roleGuardRef.current),
+      registerCompileTool(ctx),
+      registerCatalogSearchTool(ctx, config),
+      registerCatalogRelationsTool(ctx, config),
+      registerCatalogBuildTool(ctx, config),
+      registerCatalogArtistAddTool(ctx, config),
+      registerAuditTool(ctx, config),
+      registerFeedbackTool(ctx, config),
+      registerStyleListTool(ctx, config),
+      registerStyleSaveTool(ctx, config),
+    ];
+    assertRegisteredTools(tools);
 
-    const disposers: (() => void)[] = [];
-    disposers.push(ctx.tools.register(registerExpandTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerReverseTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerMinimaxTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerProfileListTool(ctx, config, { scope: profileScope, overrides })));
-    disposers.push(ctx.tools.register(registerAuthorTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerCompileTool(ctx)));
-    disposers.push(ctx.tools.register(registerCatalogSearchTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerCatalogRelationsTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerCatalogBuildTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerCatalogArtistAddTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerAuditTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerFeedbackTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerStyleListTool(ctx, config)));
-    disposers.push(ctx.tools.register(registerStyleSaveTool(ctx, config)));
-    return () => {
-      for (const d of disposers) d();
-      setAuthorIntentProvider(null);
+    const roleGuard = new RoleToolGuard(ctx);
+    roleGuardRef.current = roleGuard;
+    const disposers: Array<() => void> = [];
+    try {
+      setPresetRoot(config.presetRoot);
+      setCustomProfileSource(() => Object.entries(profileScope.get()).map(([id, profileJson]) => ({ id, profileJson })));
+      setBuiltinFilter((id) => overrides.all()[id]?.enabled === false);
+      for (const tool of tools) disposers.push(ctx.tools.register(tool));
+      return () => {
+        for (const d of disposers) d();
+        roleGuardRef.current = undefined;
+        roleGuard.dispose();
+        setBuiltinFilter(undefined);
+        setCustomProfileSource(null);
+        setPresetRoot(undefined);
+      };
+    } catch (error) {
+      for (const dispose of disposers.reverse()) dispose();
+      roleGuardRef.current = undefined;
+      roleGuard.dispose();
       setBuiltinFilter(undefined);
       setCustomProfileSource(null);
       setPresetRoot(undefined);
-    };
+      throw error;
+    }
   }, 'prompt-forge.tools');
 }

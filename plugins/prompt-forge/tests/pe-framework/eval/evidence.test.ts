@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createEvidenceBridge } from '../../../src/pe-framework/eval/evidence.js';
-import type { EvidenceDeps, EvidenceToolId } from '../../../src/pe-framework/eval/evidence.js';
+import { createEvidenceBridge } from '../../../src/kernel/eval/evidence.js';
+import type { EvidenceDeps, EvidenceToolId } from '../../../src/kernel/eval/evidence.js';
 
 function deps(partial: Partial<EvidenceDeps>): EvidenceDeps {
   return partial;

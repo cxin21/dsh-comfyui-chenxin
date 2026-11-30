@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CallerCancelledError, createCancelGuard } from '../../../src/pe-framework/llm/cancel.js';
+import { CallerCancelledError, createCancelGuard } from '../../../src/kernel/llm/cancel.js';
 
 /**
  * T-04（#16 exec-signal）：execute 级取消 guard。

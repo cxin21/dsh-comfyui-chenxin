@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { judgeReview, createSubagentCriticProvider } from '../../../src/pe-framework/eval/critic.js';
-import type { CriticProvider, CriticFinding } from '../../../src/pe-framework/eval/critic.js';
-import type { DialectRubric } from '../../../src/pe-framework/eval/rubrics/contract.js';
-import type { EvidenceBridge, EvidenceToolId, EvidenceResult } from '../../../src/pe-framework/eval/evidence.js';
-import type { AuditGate } from '../../../src/pe-framework/types.js';
+import { judgeReview, createSubagentCriticProvider } from '../../../src/kernel/eval/critic.js';
+import type { CriticProvider, CriticFinding } from '../../../src/kernel/eval/critic.js';
+import type { DialectRubric } from '../../../src/kernel/eval/rubric-contract.js';
+import type { EvidenceBridge, EvidenceToolId, EvidenceResult } from '../../../src/kernel/eval/evidence.js';
+import type { AuditGate } from '../../../src/kernel/types.js';
 
 const RUBRIC: DialectRubric = {
   dimensions: [

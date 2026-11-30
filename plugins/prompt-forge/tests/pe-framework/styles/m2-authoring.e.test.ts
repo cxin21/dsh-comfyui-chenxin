@@ -15,8 +15,8 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { validateStylePreset } from '../../../src/pe-framework/styles/schema.js';
-import { listStylePresets, stylePresetCount } from '../../../src/pe-framework/styles/registry.js';
+import { validateStylePreset } from '../../../src/kernel/styles/schema.js';
+import { listStylePresets, stylePresetCount } from '../../../src/kernel/styles/registry.js';
 import { registerStyleListTool } from '../../../src/tools/style-list.js';
 import { stubCtx, runTool } from '../../plugin/helpers.js';
 

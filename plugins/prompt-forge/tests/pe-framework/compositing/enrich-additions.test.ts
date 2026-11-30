@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applySemanticPatch } from '../../../src/pe-framework/compositing/enrich.js';
-import type { SemanticBlueprint } from '../../../src/pe-framework/blueprint/semantic-schema.js';
+import { applySemanticPatch } from '../../../src/packs/anima/agents/enrich/index.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 const V0: SemanticBlueprint = {
   schema_version: 1,

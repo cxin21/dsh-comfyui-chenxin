@@ -6,8 +6,8 @@ import {
   countTokensH3,
   encodeTokensH3,
   tokenizerMeta,
-} from '../../src/pe-framework/audit/tokenizer-h3.js';
-import { closeCatalog } from '../../src/pe-framework/dialect/anima-catalog.js';
+} from '../../src/packs/h3/knowledge/tokenizer.js';
+import { closeCatalog } from '../../src/packs/anima/knowledge/catalog.js';
 
 const TEXTS = (
   JSON.parse(

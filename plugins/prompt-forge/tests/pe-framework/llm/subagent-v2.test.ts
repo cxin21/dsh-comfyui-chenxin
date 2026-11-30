@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createSubagentV2Runner, hasSubagentV2Seam } from '../../../src/pe-framework/llm/subagent-v2.js';
-import { CallerCancelledError } from '../../../src/pe-framework/llm/cancel.js';
+import { createSubagentV2Runner, hasSubagentV2Seam } from '../../../src/kernel/llm/subagent-v2.js';
+import { CallerCancelledError } from '../../../src/kernel/llm/cancel.js';
 
 /**
  * 团队执行器（host 0.2.2-rc.5 新 seam `ctx.subagents.startActivation`）的适配契约：

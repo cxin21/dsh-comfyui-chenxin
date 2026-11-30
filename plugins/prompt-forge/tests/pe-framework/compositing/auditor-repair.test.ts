@@ -3,14 +3,14 @@ import {
   buildAuditorPrompt,
   parseAuditorVerdict,
   AUDITOR_PERSONA,
-} from '../../../src/pe-framework/compositing/auditor.js';
+} from '../../../src/packs/anima/agents/auditor/index.js';
 import {
   buildRepairPrompt,
   parseRepairOutput,
   REPAIRER_PERSONA,
-} from '../../../src/pe-framework/compositing/repair.js';
-import type { SemanticBlueprint } from '../../../src/pe-framework/blueprint/semantic-schema.js';
-import type { WriterOutput } from '../../../src/pe-framework/compositing/writer.js';
+} from '../../../src/packs/anima/agents/repairer/index.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
+import type { WriterOutput } from '../../../src/packs/anima/agents/writer/index.js';
 
 const BP: SemanticBlueprint = {
   schema_version: 1,
@@ -72,13 +72,27 @@ describe('auditor 模块（A3：审计 LLM persona/装配/解析）', () => {
     expect(v.findings[0].severity).toBe('blocker');
   });
 
-  it('契约违规抛错：verdict 非法 / severity 非法 / 非 JSON', () => {
-    expect(() => parseAuditorVerdict(JSON.stringify({ verdict: 'ok', findings: [] }))).toThrow(/verdict/);
+  it('契约违规抛错：verdict 不可归一化 / severity 不可归一化 / 非 JSON', () => {
+    // 2026-11-24 枚举归一化：'ok'/'passed' 等同义词被吸收（不再抛错），只有语义不可判定才抛
+    expect(() => parseAuditorVerdict(JSON.stringify({ verdict: 'maybe fine', findings: [] }))).toThrow(/verdict/);
+    expect(parseAuditorVerdict(JSON.stringify({ verdict: 'OK', findings: [] })).verdict).toBe('pass');
+    expect(parseAuditorVerdict(JSON.stringify({ verdict: 'Needs Revision', findings: [] })).verdict).toBe(
+      'needs_revision',
+    );
+    expect(parseAuditorVerdict(JSON.stringify({ verdict: 'fail', findings: [] })).verdict).toBe('needs_revision');
     expect(() =>
       parseAuditorVerdict(
         JSON.stringify({ verdict: 'pass', findings: [{ severity: 'huge', problem: 'x', requiredFix: 'y' }] }),
       ),
     ).toThrow(/severity/);
+    // severity 同义词归一化：critical→blocker / moderate→major / low→minor
+    const sev = (s: string) =>
+      parseAuditorVerdict(
+        JSON.stringify({ verdict: 'needs_revision', findings: [{ severity: s, problem: 'x', requiredFix: 'y' }] }),
+      ).findings[0]?.severity;
+    expect(sev('critical')).toBe('blocker');
+    expect(sev('important')).toBe('major');
+    expect(sev('low')).toBe('minor');
     expect(() => parseAuditorVerdict('no json here')).toThrow(/非 JSON/);
   });
 

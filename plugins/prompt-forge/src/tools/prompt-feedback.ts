@@ -14,7 +14,6 @@
  * 返回 ok:false envelope；DB 异常向上抛，由 execute 捕获转 internal_error）。
  */
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join, resolve as pathResolve, sep, dirname } from 'node:path';
 import type { Context } from '@deepseek-ai/cordis';
@@ -23,11 +22,12 @@ import {
   getFeedback,
   recordFeedback,
   statsFeedback,
-  pruneGenerations,
-  rowToFeedback,
-} from '../pe-framework/feedback/store.js';
-import { FEEDBACK_TAG_VOCAB } from '../pe-framework/feedback/vocab.js';
-import { getPresetRoot } from '../pe-framework/resources/resolve.js';
+  listFeedbackWide,
+  deleteFeedbackRows,
+  type FeedbackWideRow,
+} from '../kernel/store/feedback-store.js';
+import { FEEDBACK_TAG_VOCAB } from '../kernel/store/feedback-vocab.js';
+import { getPresetRoot } from '../kernel/resources/resolve.js';
 import type { Config } from '../plugin/config.js';
 
 type LogCtx = { logger?: { info?: (msg: string) => void } };
@@ -121,83 +121,10 @@ function isRating(v: unknown): v is number {
 }
 
 // ---------- list：LEFT JOIN 变体（孤儿可见 + judge_score 联查） ----------
+// §8.2：查询与行映射都在 kernel/store/feedback-store（listFeedbackWide / deleteFeedbackRows），
+// 本层只做 envelope 组装——工具不再裸开 sqlite。
 
-export interface FeedbackWideRow {
-  generation_id: string;
-  rating: number;
-  created_at: number;
-  tags?: string[];
-  notes?: string;
-  actual_output_path?: string;
-  /** 仅非 orphan 行携带 */
-  target?: string;
-  /** 仅非 orphan 且 generation 存过 judge_score 时携带 */
-  judge_score?: number;
-  orphaned: boolean;
-}
-
-function listFeedbackWide(dbPath: string, q?: FeedbackContent): FeedbackWideRow[] {
-  // 懒 prune 兼当 schema 初始化（store.openDb 建 SCHEMA；空库返回空列表）
-  pruneGenerations(dbPath);
-  const clauses: string[] = [];
-  const params: (string | number)[] = [];
-  if (q?.target !== undefined) {
-    clauses.push('g.target = ?');
-    params.push(q.target);
-  }
-  if (q?.min_rating !== undefined) {
-    clauses.push('f.rating >= ?');
-    params.push(q.min_rating);
-  }
-  if (q?.max_rating !== undefined) {
-    clauses.push('f.rating <= ?');
-    params.push(q.max_rating);
-  }
-  const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
-  const limit = q?.limit ?? 100;
-  if (limit < 1) return [];
-  const db = new DatabaseSync(dbPath);
-  try {
-    const rows = db
-      .prepare(
-        `SELECT f.generation_id, f.rating, f.tags_json, f.notes, f.actual_output_path, f.created_at,
-                g.target, g.judge_score
-         FROM feedback f LEFT JOIN generations g ON g.id = f.generation_id${where}
-         ORDER BY f.created_at DESC, f.rowid DESC LIMIT ?`,
-      )
-      .all(...params, limit) as Array<Record<string, unknown>>;
-    return rows.map((r) => {
-      // A16：feedback 列映射复用 store.rowToFeedback，删重复代码
-      const base = rowToFeedback(r);
-      const row: FeedbackWideRow = {
-        generation_id: base.generation_id,
-        rating: base.rating,
-        created_at: base.created_at,
-        orphaned: r.target === null || r.target === undefined,
-      };
-      if (base.tags !== undefined) row.tags = base.tags;
-      if (base.notes !== undefined) row.notes = base.notes;
-      if (base.actual_output_path !== undefined) row.actual_output_path = base.actual_output_path;
-      if (!row.orphaned) {
-        row.target = String(r.target);
-        if (r.judge_score !== null && r.judge_score !== undefined) row.judge_score = Number(r.judge_score);
-      }
-      return row;
-    });
-  } finally {
-    db.close();
-  }
-}
-
-/** UPSERT 前置：删同 generation_id 的旧行（补评历史不保留） */
-function deleteFeedbackRows(dbPath: string, generationId: string): void {
-  const db = new DatabaseSync(dbPath);
-  try {
-    db.prepare('DELETE FROM feedback WHERE generation_id = ?').run(generationId);
-  } finally {
-    db.close();
-  }
-}
+export type { FeedbackWideRow };
 
 // ---------- 纯函数 envelope ----------
 

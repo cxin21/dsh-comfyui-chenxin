@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { orchestrateCompositing } from '../../../src/pe-framework/compositing/orchestrate.js';
-import type { SemanticBlueprint } from '../../../src/pe-framework/blueprint/semantic-schema.js';
+import { orchestrateCompositing } from '../../../src/packs/anima/pipeline/index.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 // fixtures（spec 2026-09-17 agentic-pipeline-redesign：S3 writer / S4 auditor / S5 repairer 三 LLM）
 const V0: SemanticBlueprint = {
@@ -79,7 +79,7 @@ describe('orchestrateCompositing (agentic 三 LLM 管线)', () => {
     expect(outcome.corrections).toBe(0);
     expect(outcome.fallbackUsed).toBe(false);
     expect(outcome.quality).toBe('passed');
-    expect(outcome.positive).toContain('rating_explicit');
+    expect(outcome.positive).toContain('nsfw, explicit');
     expect(outcome.positive).toContain('long black hair');
     expect(outcome.v1.mood).toContain('quietly tense');
     expect(outcome.auditor?.verdict).toBe('pass');

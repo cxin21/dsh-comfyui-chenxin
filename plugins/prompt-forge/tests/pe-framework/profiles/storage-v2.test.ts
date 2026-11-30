@@ -3,7 +3,7 @@ import {
   listProfilesMerged,
   recastImportedProfile,
   validateImportPayload,
-} from '../../../src/pe-framework/profiles/storage-v2.js';
+} from '../../../src/kernel/profiles/storage-v2.js';
 import { setBuiltinFilter, findProfileById } from '../../../src/resolver/profiles/index.js';
 
 const builtins = [

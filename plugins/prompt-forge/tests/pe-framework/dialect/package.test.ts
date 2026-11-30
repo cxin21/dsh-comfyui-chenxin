@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { getDialectPackage } from '../../../src/pe-framework/dialect/package.js';
-import '../../../src/pe-framework/dialect/h3.js';
-import '../../../src/pe-framework/dialect/anima.js';
+import { getDialectPackage } from '../../../src/kernel/dialect/package.js';
+import '../../../src/packs/h3/dialect/index.js';
+import '../../../src/packs/anima/dialect/index.js';
 
 describe('dialect package declarations', () => {
   it('h3 declares capabilities from official constants', () => {

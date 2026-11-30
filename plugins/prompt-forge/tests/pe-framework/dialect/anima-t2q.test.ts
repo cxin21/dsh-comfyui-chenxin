@@ -8,10 +8,11 @@
  * （纯函数注入 search），不依赖真库。
  */
 import { describe, expect, it } from 'vitest';
-import { ANIMA_PERSONA, ANIMA_SCHEMA } from '../../../src/pe-framework/intent/subagent-provider.js';
-import { buildEnrichPersona } from '../../../src/pe-framework/enrich/personas.js';
-import { compileAnima } from '../../../src/pe-framework/dialect/anima.js';
-import type { CatalogHit } from '../../../src/pe-framework/dialect/anima-catalog.js';
+import { ANIMA_PERSONA, ANIMA_SCHEMA } from '../../../src/packs/anima/agents/author/personas.js';
+import { buildAnimaEnrichPersona } from '../../../src/packs/anima/agents/enrich/persona.js';
+import { buildH3EnrichPersona } from '../../../src/packs/h3/agents/enrich/persona.js';
+import { compileAnima } from '../../../src/packs/anima/dialect/index.js';
+import type { CatalogHit } from '../../../src/packs/anima/knowledge/catalog.js';
 
 /** mock search：全部 miss（persona/负向/narrative 检查与 grounding 无关；mock 走 user-fuzzy 原文保留路径） */
 const nullSearch = (_t: string): CatalogHit[] => [];
@@ -28,11 +29,11 @@ describe('T2Q A/D：persona 锚定补全改写', () => {
   });
 
   it('规格7 enrich persona（anima）：tag 化准备指引在场；h3 分支不受影响', () => {
-    const anima = buildEnrichPersona('anima');
+    const anima = buildAnimaEnrichPersona();
     expect(anima).toContain('2-3 条');
     expect(anima).toContain('最多 3 条进 tag');
     expect(anima).toContain('holding sword');
-    const h3 = buildEnrichPersona('h3');
+    const h3 = buildH3EnrichPersona();
     expect(h3).not.toContain('2-3 条');
     expect(h3).not.toContain('最多 3 条进 tag');
   });

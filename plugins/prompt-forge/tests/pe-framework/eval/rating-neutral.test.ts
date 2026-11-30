@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { judgeReview } from '../../../src/pe-framework/eval/critic.js';
-import type { CriticProvider, CriticFinding } from '../../../src/pe-framework/eval/critic.js';
-import type { DialectRubric } from '../../../src/pe-framework/eval/rubrics/contract.js';
-import { ANIMA_RUBRIC } from '../../../src/pe-framework/eval/rubrics/anima.js';
-import { proposeMutation } from '../../../src/pe-framework/optimize/mutate.js';
-import { continueUntilComplete } from '../../../src/pe-framework/continue/engine.js';
-import type { OutputContract } from '../../../src/pe-framework/continue/contract.js';
+import { judgeReview } from '../../../src/kernel/eval/critic.js';
+import type { CriticProvider, CriticFinding } from '../../../src/kernel/eval/critic.js';
+import type { DialectRubric } from '../../../src/kernel/eval/rubric-contract.js';
+import { ANIMA_RUBRIC } from '../../../src/packs/anima/rubric.js';
+import { proposeMutation } from '../../../src/kernel/optimize/mutate.js';
+import { continueUntilComplete } from '../../../src/kernel/continue/engine.js';
+import type { OutputContract } from '../../../src/kernel/continue/contract.js';
 
 const RUBRIC: DialectRubric = {
   dimensions: [{ id: 'tag-order', weight: 1, instruction: '检查 tag 顺序' }],

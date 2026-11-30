@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { auditContentEnvelope, reconcileSemanticFallback } from '../../src/tools/prompt-audit.js';
-import { setVectorSearch, closeCatalog } from '../../src/pe-framework/dialect/anima-catalog.js';
-import type { AuditGate } from '../../src/pe-framework/types.js';
+import { setVectorSearch, closeCatalog } from '../../src/packs/anima/knowledge/catalog.js';
+import type { AuditGate } from '../../src/kernel/types.js';
 
 afterAll(() => {
   setVectorSearch(null);

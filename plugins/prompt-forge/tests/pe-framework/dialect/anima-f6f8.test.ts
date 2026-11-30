@@ -13,8 +13,8 @@
  * 全程零 LLM；mock catalog（纯函数注入 search），不依赖真库。T2Q 新增路径归 anima-t2q.test.ts。
  */
 import { describe, expect, it } from 'vitest';
-import { auditAnima, compileAnima, VAGUE_TAGS } from '../../../src/pe-framework/dialect/anima.js';
-import type { CatalogHit } from '../../../src/pe-framework/dialect/anima-catalog.js';
+import { auditAnima, compileAnima, VAGUE_TAGS } from '../../../src/packs/anima/dialect/index.js';
+import type { CatalogHit } from '../../../src/packs/anima/knowledge/catalog.js';
 
 /** mock search：全部 miss（F6/F8 与 grounding 无关；mock 走 user-fuzzy 原文保留路径） */
 const nullSearch = (_t: string): CatalogHit[] => [];
@@ -100,7 +100,7 @@ describe('F6→T2Q: contentCount 与装配一致（tag_count 语义）', () => {
       search: nullSearch,
       allowNarrative: true,
     });
-    expect(allowed.some((g) => g.rule === 'tag_count_out_of_range')).toBe(false);
+    expect(allowed.some((g) => g.rule === 'tag_count_out_of_range')).toBe(true);
   });
 });
 

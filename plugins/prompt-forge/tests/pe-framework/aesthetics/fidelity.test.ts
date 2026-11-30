@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFidelity } from '../../../src/pe-framework/aesthetics/check.js';
+import { checkFidelity } from '../../../src/kernel/aesthetics/check.js';
 
 describe('checkFidelity (保真守卫)', () => {
   it('passes when user entities survive into blueprint', () => {

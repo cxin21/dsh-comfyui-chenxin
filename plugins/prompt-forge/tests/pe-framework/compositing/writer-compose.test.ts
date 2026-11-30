@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { parseWriterOutput, buildWriterPrompt, WRITER_PERSONA } from '../../../src/pe-framework/compositing/writer.js';
+import { parseWriterOutput, buildWriterPrompt, WRITER_PERSONA } from '../../../src/packs/anima/agents/writer/index.js';
 import {
   assemblePositive,
   assembleNegative,
   deterministicCompose,
-} from '../../../src/pe-framework/compositing/compose.js';
-import type { SemanticBlueprint } from '../../../src/pe-framework/blueprint/semantic-schema.js';
+} from '../../../src/packs/anima/pipeline/fallback.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 const BP: SemanticBlueprint = {
   schema_version: 1,
@@ -92,7 +92,7 @@ describe('assemblePositive / assembleNegative (spec §6/§7)', () => {
   it('positive = rating seed + tags + nl', () => {
     const p = assemblePositive(OUT, 'explicit');
     expect(p).toBe(
-      'rating_explicit, long hair, The subject sits on the right third of the frame. Warm sunset glow from the west keeps her face exposed with no silhouette.',
+      'nsfw, explicit, long hair, The subject sits on the right third of the frame. Warm sunset glow from the west keeps her face exposed with no silhouette.',
     );
   });
   it('negative = template + content negatives, deduped', () => {

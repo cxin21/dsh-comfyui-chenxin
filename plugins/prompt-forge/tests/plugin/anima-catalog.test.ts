@@ -11,8 +11,8 @@ import {
   catalogMeta,
   closeCatalog,
   setVectorSearch,
-} from '../../src/pe-framework/dialect/anima-catalog.js';
-import { setOverlayPath } from '../../src/pe-framework/anima-knowledge/relations.js';
+} from '../../src/packs/anima/knowledge/catalog.js';
+import { setOverlayPath } from '../../src/packs/anima/knowledge/relations.js';
 
 // 级联行为专测文件：semantic 增强层钉死禁用（miss 断言不被真实向量库污染；见 anima-catalog-semantic.test.ts）
 beforeAll(() => setVectorSearch(null));

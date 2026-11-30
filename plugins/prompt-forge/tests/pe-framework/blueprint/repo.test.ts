@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBlueprintRepo } from '../../../src/pe-framework/blueprint/repo.js';
+import { createBlueprintRepo } from '../../../src/kernel/store/blueprint-repo.js';
 
 function stubSettings() {
   let data: Record<string, string> = {};

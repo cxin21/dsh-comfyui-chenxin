@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applySemanticPatch } from '../../../src/pe-framework/compositing/enrich.js';
-import type { SemanticBlueprint } from '../../../src/pe-framework/blueprint/semantic-schema.js';
+import { applySemanticPatch } from '../../../src/packs/anima/agents/enrich/index.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 // A7（spec 2026-09-17 agentic-pipeline-redesign）：enrich patch 值类型校验
 // 活跑实证（会话 158642b0 run1）：additions.core.mood = 对象 → deepMerge 覆写字符串 mood

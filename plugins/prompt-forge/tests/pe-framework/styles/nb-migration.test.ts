@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { validateStylePreset } from '../../../src/pe-framework/styles/schema.js';
-import { MINOR_MARKERS } from '../../../src/pe-framework/safety/boundaries.js';
+import { validateStylePreset } from '../../../src/kernel/styles/schema.js';
+import { MINOR_MARKERS } from '../../../src/kernel/safety/boundaries.js';
 
 const dir = resolve(fileURLToPath(import.meta.url), '../../../../assets/style-presets');
 const nbFiles = readdirSync(dir).filter((f) => f.startsWith('nb') && f.endsWith('.json'));

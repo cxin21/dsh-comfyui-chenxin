@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recommendArtDirection } from '../../../src/pe-framework/aesthetics/recommend.js';
+import { recommendArtDirection } from '../../../src/kernel/aesthetics/recommend.js';
 
 describe('card recommender (spec §6.2)', () => {
   it('video intent recommends motion first', () => {

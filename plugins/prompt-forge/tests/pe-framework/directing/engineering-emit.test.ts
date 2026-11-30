@@ -2,9 +2,9 @@ import { describe, expect, it, afterAll } from 'vitest'
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { emitEngineering } from '../../../src/pe-framework/directing/engineering/emit.js'
+import { emitEngineering } from '../../../src/packs/h3/engineering/emit.js'
 import { buildGoodIr } from './ir-schema.test.js'
-import type { DirectingIr } from '../../../src/pe-framework/directing/ir-schema.js'
+import type { DirectingIr } from '../../../src/packs/h3/dialect/ir-schema.js'
 
 let dir: string | undefined
 afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }) })

@@ -1,21 +1,34 @@
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import type { Context } from '@deepseek-ai/cordis';
 import { resolve as pathResolve } from 'node:path';
-import { buildCatalog } from '../pe-framework/anima-knowledge/catalog-build.js';
-import { resolveKnowledgePath } from '../pe-framework/resources/resolve.js';
+import { getPack } from '../plugin/registry.js';
 import type { Config } from '../plugin/config.js';
 
 type LogCtx = { logger?: { info?: (msg: string) => void } };
 const logInfo = (ctx: Context | null, msg: string) => (ctx as unknown as LogCtx | undefined)?.logger?.info?.(msg);
 
-function defaultSource(): string {
-  return resolveKnowledgePath({ skillDir: 'anima-prompt-v1', asset: 'tags.sqlite' });
+/** 取选定 pack 的构建面；缺失或未就绪时显式报错。 */
+function packBuild(target: string) {
+  const pack = getPack(target);
+  if (!pack || pack.status !== 'ready') throw new Error(`DIALECT_NOT_AVAILABLE: ${target} pack 未就绪`);
+  if (!pack.knowledge?.build) throw new Error(`${target} pack 未提供 knowledge.build（目录构建面缺失）`);
+  return pack.knowledge.build;
 }
-function defaultOutput(): string {
-  return resolveKnowledgePath({ skillDir: 'anima-prompt-v1', asset: 'tag-catalog.sqlite' });
+
+/** 默认路径来自选定 pack 声明（工具层不再写死 skillDir/asset）。 */
+function defaults(target: string): { source: string; output: string; manifest: string } {
+  const d = packBuild(target).defaults();
+  return { source: d.source, output: d.output, manifest: d.manifest };
 }
-function defaultManifest(): string {
-  return resolveKnowledgePath({ skillDir: 'anima-prompt-v1', asset: 'manifest.json' });
+
+function defaultSource(target: string): string {
+  return defaults(target).source;
+}
+function defaultOutput(target: string): string {
+  return defaults(target).output;
+}
+function defaultManifest(target: string): string {
+  return defaults(target).manifest;
 }
 
 /**
@@ -30,9 +43,9 @@ export function registerCatalogBuildTool(ctx: Context, _config: Config) {
   return defineTool({
     name: 'catalog_build',
     description:
-      '从 tags.sqlite 重建 Anima tag-catalog（临时文件 → FTS5 填充 → VACUUM → 原子替换），' +
-      '替换后用 G4 mtime 刷新让 catalog_search 自动读新文件；默认同时重写 manifest.json。',
+      '通过选定 pack 的 knowledge.build 重建其 catalog（临时文件 → FTS5 填充 → VACUUM → 原子替换）；默认使用该 pack 的来源、输出与 manifest 路径。target 缺省为 anima。',
     parameters: {
+      target: { type: 'string', default: 'anima', description: '目标 pack id（默认 anima）' },
       source: { type: 'string', description: '源 tags.sqlite 路径（resolveKnowledgePath default，见根路径注入）' },
       output: {
         type: 'string',
@@ -43,19 +56,21 @@ export function registerCatalogBuildTool(ctx: Context, _config: Config) {
       schema: { type: 'string', description: 'Envelope JSON {ok, stats?, errors?}' },
       render: (_a, v) => [{ type: 'text', text: v }],
     },
-    async execute(args: { source?: string; output?: string }) {
-      const sourcePath = args.source?.trim() ? pathResolve(args.source) : defaultSource();
-      const writtenOutput = args.output?.trim() ? pathResolve(args.output) : defaultOutput();
+    async execute(args: { target?: string; source?: string; output?: string }) {
+      const target = String(args.target || 'anima').trim();
+      const build = packBuild(target);
+      const sourcePath = args.source?.trim() ? pathResolve(args.source) : defaultSource(target);
+      const writtenOutput = args.output?.trim() ? pathResolve(args.output) : defaultOutput(target);
       const outputPath = writtenOutput;
       // manifest 仅当目标是默认 knowledge catalog（就地重建）时更新；
       // win32（NTFS 默认不区分大小写）用 case-insensitive 比较，避免大小写差异把自定义 output 误判成默认
       const sameAsDefault =
         process.platform === 'win32'
-          ? pathResolve(outputPath).toLowerCase() === pathResolve(defaultOutput()).toLowerCase()
-          : pathResolve(outputPath) === pathResolve(defaultOutput());
-      const manifestPath = sameAsDefault ? defaultManifest() : undefined;
+          ? pathResolve(outputPath).toLowerCase() === pathResolve(defaultOutput(target)).toLowerCase()
+          : pathResolve(outputPath) === pathResolve(defaultOutput(target));
+      const manifestPath = sameAsDefault ? defaultManifest(target) : undefined;
       try {
-        const stats = buildCatalog({ sourcePath, outputPath, manifestPath });
+        const stats = build.build({ sourcePath, outputPath, manifestPath });
         logInfo(
           ctx,
           `[prompt-forge] catalog_build action=build records=${stats.records} names=${stats.names} ftsRows=${stats.ftsRows} output=${outputPath}`,

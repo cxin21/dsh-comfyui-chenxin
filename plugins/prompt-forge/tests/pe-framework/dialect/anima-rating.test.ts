@@ -1,7 +1,8 @@
 import { describe, expect, it, afterAll } from 'vitest';
-import { compileAnima, auditAnima } from '../../../src/pe-framework/dialect/anima.js';
-import { searchCatalogSync, closeCatalog } from '../../../src/pe-framework/dialect/anima-catalog.js';
-import { EXPLICIT_MARKERS, SENSITIVE_MARKERS, resolveRating } from '../../../src/pe-framework/safety/rating.js';
+import { compileAnima, auditAnima } from '../../../src/packs/anima/dialect/index.js';
+import { searchCatalogSync, closeCatalog } from '../../../src/packs/anima/knowledge/catalog.js';
+import { EXPLICIT_MARKERS, SENSITIVE_MARKERS, resolveRating } from '../../../src/kernel/safety/rating.js';
+import { RATING_SEEDS, RATING_NEGATIVE_ADDITIONS } from '../../../src/packs/anima/audit/policy.js';
 
 // 同步 seam（spec §3.2 双入口拆分）：searchCatalogSync ≡ 迁移前 searchCatalog auto 级联语义
 const realSearch = (t: string) => searchCatalogSync(t, { limit: 5 });
@@ -14,22 +15,28 @@ const slots = (extra: Record<string, unknown>) =>
   }) as Parameters<typeof compileAnima>[0];
 
 describe('rating integration (spec §5.3)', () => {
+  it('keeps prompt-form seeds and negative additions owned by the Anima pack', () => {
+    expect(RATING_SEEDS).toEqual({ safe: ['safe'], sensitive: ['sensitive'], explicit: ['nsfw', 'explicit'] });
+    expect(RATING_NEGATIVE_ADDITIONS.sensitive).toContain('explicit');
+    expect(RATING_NEGATIVE_ADDITIONS.explicit).toContain('loli');
+    expect(RATING_NEGATIVE_ADDITIONS.safe).toEqual([]);
+  });
   it('safe: seed "safe", no additions, no legacy safety assumption', () => {
     const r = compileAnima(slots({}), { variant: 'base', search: realSearch });
     expect(r.positive).toContain('safe,');
-    expect(r.negative).not.toContain('rating_explicit');
+    expect(r.negative).not.toContain('nsfw, explicit');
     expect(r.assumptions).not.toContain('safety_seed_injected:default_for_non_explicit_request');
   });
-  it('sensitive: rating_sensitive seed + explicit blockers in negative', () => {
+  it('sensitive: sensitive seed + explicit blockers in negative', () => {
     const r = compileAnima(slots({ rating: 'sensitive' }), { variant: 'base', search: realSearch });
-    expect(r.positive).toContain('rating_sensitive');
+    expect(r.positive).toContain('sensitive');
     expect(r.positive).not.toContain(' safe,');
     expect(r.negative).toContain('nude');
     expect(r.assumptions).toContain('rating_active:sensitive');
   });
   it('explicit bool alias maps to explicit tier; qualityPrefix=false still adds negative additions', () => {
     const r = compileAnima(slots({ explicit: true, qualityPrefix: false }), { variant: 'base', search: realSearch });
-    expect(r.positive).toContain('rating_explicit');
+    expect(r.positive).toContain('nsfw, explicit');
     expect(r.negative).toContain('loli');
   });
   it('terminal boundary gate fires on compiled corpus', () => {
@@ -44,7 +51,7 @@ describe('rating integration (spec §5.3)', () => {
     // 终检档位必须恒等于装配档位，否则 appearance 'loli' 的 minor gate 在 safe 档被跳过（漏检）。
     const s = slots({ detail_mood: ['nude'], appearance: ['loli'] });
     const r = compileAnima(s, { variant: 'base', search: realSearch });
-    expect(r.positive).toContain('rating_explicit');
+    expect(r.positive).toContain('nsfw, explicit');
     expect(r.assumptions).toContain('rating_active:explicit');
     const gates = auditAnima(r.positive, r.negative, { variant: 'base', search: realSearch, slots: s });
     expect(gates.some((g) => g.rule === 'minor_content_conflict')).toBe(true);
@@ -65,7 +72,7 @@ describe('rating integration (spec §5.3)', () => {
   it('repair r3: tier stays monotone when escalation tag is dropped in production (dropUnresolvedMiss)', () => {
     // 生产管线真窗（P2' 证据流丢弃）：nudity ∈ EXPLICIT_MARKERS 但 catalog 顶层仅 fuzzy（miss）→
     // 非例外面（CJK 例外②不适用、非 lighting_ban、appearance 可丢）→ dropUnresolvedMiss 把它从
-    // 文本与 effectiveSlots 同时移除 → 重算回落 safe，而文本仍携带 3b 已装配的 rating_explicit 种子，
+    // 文本与 effectiveSlots 同时移除 → 重算回落 safe，而文本仍携带 3b 已装配的 nsfw, explicit 种子，
     // 同现的 minor 词 loli 逃过 minor gate。裁定分支③：audit 档位 = max(装配档位, 重算)——装配档位
     // 经 compile 透传进 audit 链（subst/auditAnima 均接收），种子与终检恒同源。
     // （审计附注：乳头等 CJK 升档词被例外②保留——cjk_in_positive critical 驱动修复轮回炉，不构成丢弃窗。）

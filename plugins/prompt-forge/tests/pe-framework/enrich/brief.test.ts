@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateBrief, BRIEF_MAX_ITEMS_PER_DIM, BRIEF_MAX_TEXT_LEN } from '../../../src/pe-framework/enrich/brief.js';
+import { validateBrief, BRIEF_MAX_ITEMS_PER_DIM, BRIEF_MAX_TEXT_LEN } from '../../../src/kernel/enrich/brief.js';
 
 
 function okBrief(over: Partial<Record<string, unknown>> = {}): Record<string, unknown> {

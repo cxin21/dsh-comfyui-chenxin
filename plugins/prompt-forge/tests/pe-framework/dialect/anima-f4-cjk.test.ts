@@ -5,8 +5,8 @@
  * 全程零 LLM；mock catalog，不依赖真库。
  */
 import { describe, expect, it } from 'vitest';
-import { auditAnima, compileAnima } from '../../../src/pe-framework/dialect/anima.js';
-import { runStage } from '../../../src/pe-framework/pipeline/runStage.js';
+import { auditAnima, compileAnima } from '../../../src/packs/anima/dialect/index.js';
+import { runStage } from '../../../src/kernel/stage/run-stage.js';
 
 const hit = (match_type: 'canonical', prompt_form: string) => ({ match_type, prompt_form });
 const mockSearch = (t: string) => (t === '1girl' || t === 'hanfu' || t === 'standing' ? [hit('canonical', t)] : []);

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { evaluateCandidate, renderMarkdown, type CandidateReport } from '../../../src/pe-framework/optimize/report.js';
-import type { EvalCase } from '../../../src/pe-framework/optimize/harness.js';
-import type { PersonaCandidate } from '../../../src/pe-framework/optimize/mutate.js';
+import { evaluateCandidate, renderMarkdown, type CandidateReport } from '../../../src/kernel/optimize/report.js';
+import type { EvalCase } from '../../../src/kernel/optimize/harness.js';
+import type { PersonaCandidate } from '../../../src/kernel/optimize/mutate.js';
 
 const CANDIDATE: PersonaCandidate = {
   id: 'cand_123_abc',

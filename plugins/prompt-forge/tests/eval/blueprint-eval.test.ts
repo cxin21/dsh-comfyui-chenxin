@@ -1,41 +1,37 @@
-﻿import { describe, expect, it, afterEach } from 'vitest';
-import { registerAuthorTool, setDirectingDeps } from '../../src/tools/prompt-author.js';
-import { stubCtx, runTool, dDeps, dBeat, dShot } from '../plugin/helpers.js';
+import { describe, expect, it } from 'vitest';
+import type { PackDeps } from '../../src/kernel/pack/types.js';
+import h3Pack from '../../src/packs/h3/pack.js';
+import { D_SCRIPT_IR, dBeat, dShot } from '../plugin/helpers.js';
 
-// session-34706f38 回归锁（新管线契约改写）：「3 个分镜每个 5 秒」→ 3 Beat × 5s，总时长 15s。
-// 每 Beat 生成单元 5s ∈ H3 [4,15]、establish tag [2,4] 边界合规 → G-duration 零违规；
-// 中文 input 走 mocked S1 → 无 CJK 假阳性面（门检查 IR 结构而非 prompt 文本）。
-describe('eval: fight CG case (session-34706f38 regression, directing)', () => {
-  afterEach(() => setDirectingDeps(null));
+const threeBeats = [
+  dBeat('B01', [dShot('B01-S1', 4)]),
+  dBeat('B02', [dShot('B02-S1', 4)]),
+  dBeat('B03', [dShot('B03-S1', 4)]),
+];
 
-  it('completes with no CJK false positive, 3×5s duration semantics, non-manual next_action', async () => {
-    setDirectingDeps(dDeps({
-      beatDirectorRunner: async () => JSON.stringify({
-        beats: [
-          dBeat('B01', [dShot('B01-S1', 4)]),
-          dBeat('B02', [dShot('B02-S1', 4)]),
-          dBeat('B03', [dShot('B03-S1', 4)]),
-        ],
-      }),
-      shotWriterRunner: async () => JSON.stringify({ shots: [{ what: 'Fight CG clash in neon streets', who: 'S1', duration: 4 }] }),
-    }));
-    const ctx = stubCtx();
-    const def = registerAuthorTool(ctx as any, { temperature: 0.7 });
-    const v = JSON.parse(
-      String(
-        await runTool(ctx, def, {
-          target: 'h3',
-          input: '3个分镜每个5秒的打斗CG动画',
-          judge_mode: 'off',
-        }),
-      ),
-    );
-    expect(v.ok).toBe(true);
-    expect(v.next_action).not.toBe('manual');
-    // 零 critical（duration 语义回归：3 Beat 各 4s ∈ [4,15]，tag 区间合规）
-    expect(v.audit.gates.every((g: any) => g.severity !== 'critical')).toBe(true);
-    expect(v.audit.gates.some((g: any) => g.rule === 'G-duration')).toBe(false);
-    // 3 镜全部完成 dialect 编译
-    expect(v.result.text.match(/\[Shot 1\]/g)?.length).toBe(3);
+function deps(): PackDeps {
+  return {
+    runAgent: async (roleId) => {
+      if (roleId === 'script-analyst') return JSON.stringify(D_SCRIPT_IR);
+      if (roleId === 'beat-director') return JSON.stringify({ beats: threeBeats });
+      if (roleId === 'writer') return JSON.stringify({ shots: [{ what: 'Fight CG clash in neon streets', who: 'S1', duration_seconds: 4, camera: 'slow push in', action: 'The fighters cross the street.', micro: 'Neon reflects in the rain.', carry: 'They face each other.', ambient: 'city hum', dialogue: null }] });
+      if (roleId === 'continuity-auditor') return JSON.stringify({ verdict: 'pass', findings: [] });
+      if (roleId === 'repairer') return JSON.stringify({});
+      throw new Error(`unexpected H3 role: ${roleId}`);
+    },
+  };
+}
+
+describe('H3 directing duration regression', () => {
+  it('keeps three valid 4-second beats non-critical for a Chinese script request', async () => {
+    const outcome = await h3Pack.run({ script: '3个分镜每个5秒的打斗CG动画' }, deps());
+    const storyboard = outcome.result as { beats: Array<{ shots: Array<{ prompt?: { text: string } }> }> };
+
+    expect(outcome.ok).toBe(true);
+    expect(outcome.status).toBe('completed');
+    expect(outcome.gates.every((gate) => gate.severity !== 'critical')).toBe(true);
+    expect(outcome.gates.some((gate) => gate.rule === 'G-duration')).toBe(false);
+    expect(storyboard.beats).toHaveLength(3);
+    expect(storyboard.beats.flatMap((beat) => beat.shots).every((shot) => Boolean(shot.prompt?.text))).toBe(true);
   });
 });

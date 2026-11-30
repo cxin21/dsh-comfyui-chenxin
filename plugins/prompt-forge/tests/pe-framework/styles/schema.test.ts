@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { validateStylePreset, RATING_ORDER } from '../../../src/pe-framework/styles/schema.js';
-import type { Rating } from '../../../src/pe-framework/types.js';
+import { validateStylePreset, RATING_ORDER } from '../../../src/kernel/styles/schema.js';
+import type { Rating } from '../../../src/kernel/types.js';
 
 const valid = {
   id: 'nb01_x',

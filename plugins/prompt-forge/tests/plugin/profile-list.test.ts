@@ -79,11 +79,17 @@ describe('profile_list', () => {
 
 describe('profile_list target filter (A18 derivation)', () => {
   it('profileTargets derivation table', () => {
-    expect(profileTargets({ kind: 'expand', outputFormat: 'minimax', tags: [] })).toEqual(['h3']);
-    expect(profileTargets({ kind: 'reverse', outputFormat: 'sd_tags', tags: [] })).toEqual(['sd', 'danbooru']);
-    expect(profileTargets({ kind: 'reverse', outputFormat: 'danbooru_tags', tags: [] })).toEqual(['sd', 'danbooru']);
-    expect(profileTargets({ kind: 'reverse', outputFormat: 'prose', tags: ['Anima3'] })).toEqual(['anima']);
-    expect(profileTargets({ kind: 'expand', outputFormat: 'prose', tags: [] })).toEqual(['generic']);
+    expect(profileTargets({ id: 'h3-test', kind: 'expand', outputFormat: 'minimax', tags: [] })).toEqual(['h3']);
+    expect(profileTargets({ id: 'sd-test', kind: 'reverse', outputFormat: 'sd_tags', tags: [] })).toEqual(['sd', 'danbooru']);
+    expect(profileTargets({ id: 'danbooru-test', kind: 'reverse', outputFormat: 'danbooru_tags', tags: [] })).toEqual(['sd', 'danbooru']);
+    expect(profileTargets({ id: 'anima-test', kind: 'reverse', outputFormat: 'prose', tags: ['Anima3'] })).toEqual(['anima']);
+    expect(profileTargets({ id: 'generic-test', kind: 'expand', outputFormat: 'prose', tags: [] })).toEqual(['generic']);
+    expect(
+      profileTargets(
+        { id: 'pe_train_midjourney', kind: 'train', outputFormat: 'sd_tags', tags: ['MidJourney'] },
+        [{ id: 'midjourney', status: 'ready', profileTargets: { pe_train_midjourney: ['mj'] } }],
+      ),
+    ).toEqual(['mj']);
   });
 
   it('list target=h3 returns only minimax-outputFormat profiles (real 10)', async () => {
@@ -101,7 +107,7 @@ describe('profile_list target filter (A18 derivation)', () => {
     expect(v.profiles.every((p: any) => p.outputFormat === 'minimax')).toBe(true);
   });
 
-  it('list target=sd|danbooru returns sd/danbooru-tags profiles (real 13)', async () => {
+  it('list target=sd|danbooru excludes profiles explicitly owned by another pack (real 12)', async () => {
     const ctx = stubCtx();
     const { scope } = makeScope();
     const v = JSON.parse(
@@ -112,8 +118,23 @@ describe('profile_list target filter (A18 derivation)', () => {
         }),
       ),
     );
-    expect(v.profiles.length).toBe(13);
+    expect(v.profiles.length).toBe(12);
     expect(v.profiles.every((p: any) => ['sd_tags', 'danbooru_tags'].includes(p.outputFormat))).toBe(true);
+  });
+
+  it('list target=mj includes only the profile explicitly associated by a ready pack', async () => {
+    const ctx = stubCtx();
+    const { scope } = makeScope();
+    const v = JSON.parse(
+      String(
+        await runTool(ctx, registerProfileListTool(ctx as any, cfg, { scope } as any), {
+          action: 'list',
+          target: 'mj',
+        }),
+      ),
+    );
+    expect(v.profiles.map((profile: any) => profile.id)).toEqual(['pe_train_midjourney']);
+    expect(v.profiles[0].target).toBe('mj');
   });
 
   it('no-target returns all builtins (compat); list target=anima has 0 builtin (anima via custom tags)', async () => {
@@ -137,6 +158,6 @@ describe('profile_list target filter (A18 derivation)', () => {
       ),
     );
     expect(anima.profiles.length).toBe(0);
-    expect(profileTargets({ kind: 'reverse', outputFormat: 'prose', tags: ['Anima3'] })).toEqual(['anima']);
+    expect(profileTargets({ id: 'my_anima', kind: 'reverse', outputFormat: 'prose', tags: ['Anima3'] })).toEqual(['anima']);
   });
 });

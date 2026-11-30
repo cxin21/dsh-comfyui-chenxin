@@ -8,13 +8,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { recordGeneration, recordFeedback, type GenerationRow } from '../../../src/pe-framework/feedback/store.js';
+import { recordGeneration, recordFeedback, type GenerationRow } from '../../../src/kernel/store/feedback-store.js';
 import {
   scoreGeneration,
   loadEvalset,
   coldStartReady,
   type EvalCase,
-} from '../../../src/pe-framework/optimize/harness.js';
+} from '../../../src/kernel/optimize/harness.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'optimize-harness-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

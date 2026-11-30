@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateBlueprint } from '../../../src/pe-framework/blueprint/schema.js';
+import { validateBlueprint } from '../../../src/kernel/store/blueprint-schema.js';
 
 describe('validateBlueprint', () => {
   it('accepts a minimal valid image blueprint', () => {

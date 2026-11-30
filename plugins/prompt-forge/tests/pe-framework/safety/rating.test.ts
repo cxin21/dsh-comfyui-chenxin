@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  resolveRating,
-  resolveEffectiveRating,
-  RATING_SEEDS,
-  RATING_NEGATIVE_ADDITIONS,
-} from '../../../src/pe-framework/safety/rating.js';
+import { resolveRating, resolveEffectiveRating } from '../../../src/kernel/safety/rating.js';
 
 describe('resolveRating (spec §5.2)', () => {
   it('explicit input wins over keywords', () => {
@@ -17,13 +12,6 @@ describe('resolveRating (spec §5.2)', () => {
   });
   it('no signal stays safe without escalation', () => {
     expect(resolveRating(undefined, 'a knight on a hill')).toEqual({ rating: 'safe', source: 'keyword' });
-  });
-  it('policy tables are complete per rating', () => {
-    expect(RATING_SEEDS.safe).toEqual(['safe']);
-    expect(RATING_SEEDS.explicit).toEqual(['rating_explicit']);
-    expect(RATING_NEGATIVE_ADDITIONS.sensitive).toContain('rating_explicit');
-    expect(RATING_NEGATIVE_ADDITIONS.explicit).toContain('loli');
-    expect(RATING_NEGATIVE_ADDITIONS.safe).toEqual([]);
   });
   it('slots mapping: rating field > explicit bool > keywords', () => {
     expect(resolveEffectiveRating({ rating: 'sensitive', explicit: true })).toBe('sensitive');

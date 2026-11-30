@@ -39,8 +39,8 @@ describe('prompt_audit (pure audit gate)', () => {
     expect(raw.audit.gates.some((g: any) => g.rule === 'tag_count_out_of_range')).toBe(true);
   });
 
-  it('unknown target errors', async () => {
-    await expect(runTool(stubCtx(), def(), { target: 'sd', text: 'x' })).rejects.toThrow(/未知 target/);
+  it('pending target fails as unavailable pack before audit', async () => {
+    await expect(runTool(stubCtx(), def(), { target: 'sd', text: 'x' })).rejects.toThrow(/DIALECT_NOT_AVAILABLE: sd pack 未就绪/);
   });
 
   it('h3 critical gate surfaces (ref2va 2 refs)', () => {

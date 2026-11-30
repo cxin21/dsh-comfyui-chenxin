@@ -1,6 +1,6 @@
 // tests/pe-framework/media/identity.test.ts
 import { describe, expect, it } from 'vitest';
-import { enumerateTaggedMedia, buildIdentityDeclarations } from '../../../src/pe-framework/media/identity.js';
+import { enumerateTaggedMedia, buildIdentityDeclarations } from '../../../src/kernel/media/identity.js';
 
 describe('enumerateTaggedMedia', () => {
   it('tags are consecutive 1-based <Picture N>', () => {

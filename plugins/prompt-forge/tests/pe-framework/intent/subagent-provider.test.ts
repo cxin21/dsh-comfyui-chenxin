@@ -1,8 +1,10 @@
+import '../../../src/packs/anima/agents/author/spec.js';
+import '../../../src/packs/h3/agents/author/spec.js';
 import { describe, expect, it } from 'vitest';
 import {
   createSubagentIntentProvider,
   DEFAULT_SUBAGENT_TIMEOUT_MS,
-} from '../../../src/pe-framework/intent/subagent-provider.js';
+} from '../../../src/kernel/llm/subagent-provider.js';
 
 describe('DEFAULT_SUBAGENT_TIMEOUT_MS', () => {
   // 2026-09 外部基准：默认超时 60s → 180s（R9）→ 300s。60s 时代实测双连超时
@@ -72,7 +74,7 @@ describe('createSubagentIntentProvider', () => {
     const execAgent = { id: 'agent-test', options: { delegationDepth: 1 } };
     const exec = { agent: execAgent, signal: new AbortController().signal };
     const draft = await fn({ target: 'anima', input: '夕阳少女', round: 0 } as any, exec as any);
-    expect(draft.slots?.count_gender).toEqual(['1girl']);
+    expect((draft.slots as { count_gender?: unknown; appearance?: unknown; narrative?: unknown } | undefined)?.count_gender).toEqual(['1girl']);
     expect(captured.parent).toBe(execAgent);
     expect(captured.signal).toBe(exec.signal);
     expect(fake.disposed).toBe(true);
@@ -86,9 +88,9 @@ describe('createSubagentIntentProvider', () => {
     });
     const fn = createSubagentIntentProvider(makeFakeOwnerCtx(fake.run), { timeoutMs: 2000 });
     const draft = await fn({ target: 'anima', input: '夕阳少女', round: 0 } as any);
-    expect(draft.slots?.count_gender).toEqual(['1girl']);
-    expect(draft.slots?.appearance).toEqual(['long hair']);
-    expect(draft.slots?.narrative).toBe('一段描述');
+    expect((draft.slots as { count_gender?: unknown; appearance?: unknown; narrative?: unknown } | undefined)?.count_gender).toEqual(['1girl']);
+    expect((draft.slots as { count_gender?: unknown; appearance?: unknown; narrative?: unknown } | undefined)?.appearance).toEqual(['long hair']);
+    expect((draft.slots as { count_gender?: unknown; appearance?: unknown; narrative?: unknown } | undefined)?.narrative).toBe('一段描述');
     expect(fake.disposed).toBe(true);
   });
 
@@ -98,8 +100,8 @@ describe('createSubagentIntentProvider', () => {
     });
     const fn = createSubagentIntentProvider(makeFakeOwnerCtx(fake.run), { timeoutMs: 2000 });
     const draft = await fn({ target: 'anima', input: 'x', round: 0 } as any);
-    expect(draft.slots?.count_gender).toEqual(['1girl']);
-    expect(draft.slots?.narrative).toBe('a b'); // array narrative → join
+    expect((draft.slots as { count_gender?: unknown; appearance?: unknown; narrative?: unknown } | undefined)?.count_gender).toEqual(['1girl']);
+    expect((draft.slots as { count_gender?: unknown; appearance?: unknown; narrative?: unknown } | undefined)?.narrative).toBe('a b'); // array narrative → join
     expect(fake.disposed).toBe(true);
   });
 
@@ -113,9 +115,9 @@ describe('createSubagentIntentProvider', () => {
     });
     const fn = createSubagentIntentProvider(makeFakeOwnerCtx(fake.run), { timeoutMs: 2000 });
     const draft = await fn({ target: 'h3', input: 'story', round: 0 } as any);
-    expect(draft.shots?.duration_seconds).toBe(8);
-    expect((draft.shots?.shots ?? []).length).toBe(1);
-    expect(draft.shots?.shots?.[0]?.what).toBe('A baker opens shutters');
+    expect((draft.shots as { duration_seconds?: number; shots?: { what?: string }[] } | undefined)?.duration_seconds).toBe(8);
+    expect((((draft.shots as { duration_seconds?: number; shots?: { what?: string }[] } | undefined)?.shots ?? [])).length).toBe(1);
+    expect((draft.shots as { duration_seconds?: number; shots?: { what?: string }[] } | undefined)?.shots?.[0]?.what).toBe('A baker opens shutters');
     expect(fake.disposed).toBe(true);
   });
 

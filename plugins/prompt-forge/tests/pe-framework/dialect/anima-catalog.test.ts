@@ -7,13 +7,13 @@ import {
   classifyTag,
   closeCatalog,
   setVectorSearch,
-} from '../../../src/pe-framework/dialect/anima-catalog.js';
+} from '../../../src/packs/anima/knowledge/catalog.js';
 import {
   setOverlayPath,
   openOverlayDb,
   submitProposal,
   decideProposal,
-} from '../../../src/pe-framework/anima-knowledge/relations.js';
+} from '../../../src/packs/anima/knowledge/relations.js';
 
 let tmp: string;
 

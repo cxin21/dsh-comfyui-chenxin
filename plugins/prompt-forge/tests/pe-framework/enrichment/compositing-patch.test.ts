@@ -3,7 +3,7 @@ import {
   prunePatchPaths,
   COMPOSITING_SET_ALLOWED,
   COMPOSITING_ADDITIONS_ALLOWED,
-} from '../../../src/pe-framework/enrichment/engine.js';
+} from '../../../src/kernel/enrichment/engine.js';
 
 describe('prunePatchPaths (spec §4)', () => {
   it('allowed leaf kept, forbidden leaf dropped with count', () => {

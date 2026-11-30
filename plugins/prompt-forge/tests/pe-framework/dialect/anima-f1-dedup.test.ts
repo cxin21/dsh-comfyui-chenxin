@@ -7,8 +7,8 @@
  * （F1 去重路径=显式出口路径；默认排除行为归 anima-f6f8.test.ts）。
  */
 import { describe, expect, it } from 'vitest';
-import { auditAnima, compileAnima } from '../../../src/pe-framework/dialect/anima.js';
-import type { CatalogHit } from '../../../src/pe-framework/dialect/anima-catalog.js';
+import { auditAnima, compileAnima } from '../../../src/packs/anima/dialect/index.js';
+import type { CatalogHit } from '../../../src/packs/anima/knowledge/catalog.js';
 
 /** mock search：全部 miss（F1 去重与 grounding 无关；mock 走 user-fuzzy 原文保留路径） */
 const nullSearch = (_t: string): CatalogHit[] => [];

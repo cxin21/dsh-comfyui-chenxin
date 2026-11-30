@@ -4,7 +4,7 @@ import {
   buildJoyExtraSystemBlock,
   buildJoyExtraUserTail,
   filterJoyExtraClauses,
-} from '../../../src/pe-framework/sanitize/joy-extra.js';
+} from '../../../src/kernel/sanitize/joy-extra.js';
 
 describe('resolveJoyExtraOptions', () => {
   it('array mode: explicit ids win', () => {

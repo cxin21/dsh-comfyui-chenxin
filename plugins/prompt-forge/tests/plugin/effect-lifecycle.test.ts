@@ -3,10 +3,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Context } from '@deepseek-ai/cordis';
 import { apply } from '../../src/plugin/index.js';
-import { getPresetRoot, setPresetRoot } from '../../src/pe-framework/resources/resolve.js';
+import { getPresetRoot, setPresetRoot } from '../../src/kernel/resources/resolve.js';
 import { getCustomProfileSource, setCustomProfileSource } from '../../src/resolver/profiles/source.js';
 import { clearProfileCache, findProfileById, setBuiltinFilter } from '../../src/resolver/profiles/index.js';
-import { getAuthorIntentProvider, setAuthorIntentProvider } from '../../src/tools/prompt-author.js';
 
 /**
  * 公开缝 = plugin.apply 的挂载/卸载合同（issue 17）。
@@ -29,7 +28,7 @@ function mountingCtx(marker: string, profiles: Record<string, string> = {}, disa
   for (const id of disabled) overrides[id] = { enabled: false };
   const ctx = {
     marker,
-    tools: { register: () => () => undefined },
+    tools: { register: () => () => undefined, guard: () => () => undefined },
     // direct transport（host 0.2.2-rc.5 起是默认路径）：LLM 调用打在**当次挂载的 ctx** 上，
     // 所以这里记录 marker，用来断言「重挂载后只打到新 ctx」。
     llm: {
@@ -37,7 +36,13 @@ function mountingCtx(marker: string, profiles: Record<string, string> = {}, disa
         started.push(marker);
       },
     },
+    // 2026-11-24 team-only transport：LLM 调用走 subagent-v2（startActivation），
+    // 打在**当次挂载的 ctx** 上——记录 marker，断言「重挂载后只打到新 ctx」。
     subagents: {
+      startActivation: async () => {
+        started.push(marker);
+        return { result: Promise.resolve({ output: [], stopReason: 'completed' }), dispose: async () => {} };
+      },
       start: async () => {
         started.push(marker);
         return { id: marker, result: Promise.resolve({ output: [], stopReason: 'completed' }), dispose: async () => {} };
@@ -75,7 +80,6 @@ describe('plugin apply 的模块槽跟 effect 同生共死', () => {
     setPresetRoot(undefined);
     setCustomProfileSource(null);
     setBuiltinFilter(undefined);
-    setAuthorIntentProvider(null);
     clearProfileCache();
   });
 
@@ -96,31 +100,6 @@ describe('plugin apply 的模块槽跟 effect 同生共死', () => {
     expect(getCustomProfileSource()().map((row) => row.id)).toEqual(['custom-new']);
   });
 
-  it('卸载后 intent provider 为 null，调用不会走进旧 ctx；重挂载的 provider 只打到新 ctx', async () => {
-    const first = mountingCtx('old');
-    apply(first.ctx, { temperature: 0.7 });
-    const mounted = getAuthorIntentProvider();
-    expect(mounted).not.toBeNull();
-
-    unload(first.disposers);
-
-    expect(getAuthorIntentProvider()).toBeNull();
-    expect(first.started).toEqual([]);
-
-    const second = mountingCtx('new');
-    apply(second.ctx, { temperature: 0.7 });
-    const rebound = getAuthorIntentProvider();
-    expect(rebound).not.toBeNull();
-    expect(rebound).not.toBe(mounted);
-    // 2026-11-22 transport 抽象：provider 的 transport 在**调用期**按能力解析，
-    // 模型路由完全跟随调用方（exec）——所以调用必须带上会话路由。
-    await rebound!(
-      { input: 'x', target: 'anima' } as never,
-      { agent: { options: { provider: 'p', model: 'm' } }, signal: new AbortController().signal } as never,
-    ).catch(() => undefined);
-    expect(first.started).toEqual([]);
-    expect(second.started).toEqual(['new']);
-  });
 
   it('卸载后 builtin filter 不再藏起旧挂载禁用的 profile', () => {
     const sample = 'pe_reverse_descriptive';

@@ -1,8 +1,8 @@
 import { describe, expect, it, afterAll } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readGolden } from './harness.js';
-import { compileAnima, auditAnima } from '../../src/pe-framework/dialect/anima.js';
-import { searchCatalogSync, closeCatalog } from '../../src/pe-framework/dialect/anima-catalog.js';
+import { compileAnima, auditAnima } from '../../src/packs/anima/dialect/index.js';
+import { searchCatalogSync, closeCatalog } from '../../src/packs/anima/knowledge/catalog.js';
 
 // 同步 seam（spec §3.2 双入口拆分）：compile/audit 的 search 注入保持同步——
 // searchCatalogSync 与迁移前 searchCatalog auto 级联语义逐位相同（semantic 层仅在异步公共入口）

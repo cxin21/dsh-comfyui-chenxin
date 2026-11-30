@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { orchestrateCompositing } from '../../../src/pe-framework/compositing/orchestrate.js';
-import type { SemanticBlueprint } from '../../../src/pe-framework/blueprint/semantic-schema.js';
+import { orchestrateCompositing } from '../../../src/packs/anima/pipeline/index.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 // fixtures 与 orchestrate.test.ts 同款（audit P3：envelope 顶层质量三态的判定源测试）
 const V0: SemanticBlueprint = {
@@ -70,7 +70,7 @@ describe('compositing quality 三态（audit P3，agentic 管线）', () => {
     expect(outcome.quality).toBe('passed');
   });
 
-  it('repair round then repaired output kept → quality=degraded', async () => {
+  it('repair round then repaired output kept + auditor pass → quality=passed（corrections 不再拉低 quality）', async () => {
     let auditorCalls = 0;
     const outcome = await orchestrateCompositing(
       V0,
@@ -101,7 +101,8 @@ describe('compositing quality 三态（audit P3，agentic 管线）', () => {
     );
     expect(outcome.corrections).toBe(1);
     expect(outcome.fallbackUsed).toBe(false);
-    expect(outcome.quality).toBe('degraded');
+    // 2026-11-24 根因④：quality 与 corrections 解耦——终态无 critical 门 + auditor pass ⇒ passed
+    expect(outcome.quality).toBe('passed');
   });
 
   it('writer failure → fallback → quality=fallback', async () => {

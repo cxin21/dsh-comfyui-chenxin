@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { __resetDialectsForTests, getDialect } from '../../../src/pe-framework/dialect/registry.js';
-import { normalizeH3Input, registerH3Dialect, compileH3 } from '../../../src/pe-framework/dialect/h3.js';
+import { __resetDialectsForTests, getDialect } from '../../../src/kernel/dialect/registry.js';
+import { normalizeH3Input, registerH3Dialect, compileH3 } from '../../../src/packs/h3/dialect/index.js';
 
 describe('H3 dialect registration', () => {
   beforeEach(() => {

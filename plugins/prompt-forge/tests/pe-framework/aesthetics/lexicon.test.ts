@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CINEMA_LEXICON } from '../../../src/pe-framework/aesthetics/lexicon.js';
+import { CINEMA_LEXICON } from '../../../src/kernel/aesthetics/lexicon.js';
 
 /** 空泛词清单：spec §7.1「禁空泛词」对齐（cinematic/beautiful/amazing 等） */
 const VAGUE_WORDS = ['cinematic', 'beautiful', 'amazing', '大气', '电影感'];

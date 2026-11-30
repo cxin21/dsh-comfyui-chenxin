@@ -5,8 +5,8 @@ import {
   listStylePresets,
   stylePresetCount,
   assertAppliesToElements,
-} from '../../../src/pe-framework/styles/registry.js';
-import type { StylePresetV2 } from '../../../src/pe-framework/styles/schema.js';
+} from '../../../src/kernel/styles/registry.js';
+import type { StylePresetV2 } from '../../../src/kernel/styles/schema.js';
 
 /** 十类分类学（spec §4.4）——registry 层 category 断言用（captain 附加项②） */
 const TAXONOMY = [
@@ -44,9 +44,11 @@ describe('style registry (spec §4.2)', () => {
     expect(listStylePresets({ appliesTo: 'h3' }).every((p) => p.applies_to.includes('h3'))).toBe(true);
     expect(listStylePresets({ query: 'rella' }).length).toBeGreaterThanOrEqual(1);
   });
-  it('captain addendum ①: applies_to elements are enum-checked (anima|h3|sd only, fail-fast)', () => {
-    const bad = { ...getStylePreset('cinematic_real')!, applies_to: ['anima', 'weibo'] } as unknown as StylePresetV2;
-    expect(() => assertAppliesToElements(bad, 'fixture.json')).toThrow(/applies_to/);
+  it('applies_to is structurally validated here and pack IDs are validated at tool boundaries', () => {
+    const futurePack = { ...getStylePreset('cinematic_real')!, applies_to: ['future-pack'] } as unknown as StylePresetV2;
+    const emptyTarget = { ...getStylePreset('cinematic_real')!, applies_to: [''] } as unknown as StylePresetV2;
+    expect(() => assertAppliesToElements(futurePack, 'fixture.json')).not.toThrow();
+    expect(() => assertAppliesToElements(emptyTarget, 'fixture.json')).toThrow(/applies_to/);
     expect(() => assertAppliesToElements(getStylePreset('cinematic_real')!, 'fixture.json')).not.toThrow();
     // 全量条目经 load 通道隐式过检（loadStylePresets 内逐条调用）；T8 收口总账 82
     expect(stylePresetCount()).toBe(82);

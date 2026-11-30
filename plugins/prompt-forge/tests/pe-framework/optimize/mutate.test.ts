@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { proposeMutation, type PersonaCandidate } from '../../../src/pe-framework/optimize/mutate.js';
-import type { EvalCase } from '../../../src/pe-framework/optimize/harness.js';
-import type { CriticProvider } from '../../../src/pe-framework/eval/critic.js';
+import { proposeMutation, type PersonaCandidate } from '../../../src/kernel/optimize/mutate.js';
+import type { EvalCase } from '../../../src/kernel/optimize/harness.js';
+import type { CriticProvider } from '../../../src/kernel/eval/critic.js';
 
 const NEGATIVE_CASE: EvalCase = {
   id: 'l2-gen-1',

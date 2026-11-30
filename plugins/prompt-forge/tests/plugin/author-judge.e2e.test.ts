@@ -1,553 +1,136 @@
-/**
- * Task 6（spec §2.4 / §3.1 / §2.3）：prompt_author 评审工具面 e2e。
- * 六条行为规格，全部 mock criticProvider / evidenceDeps / revisionProvider（不打真连）。
- * 最高约束（T9 后）：显式 `judge_mode:'off', enrich:false` 与一期缺省逐字段一致（除 generation_id）；评审用例一律补 enrich:false 隔离（enrich 缺省已开，见 author-enrich.e2e）。
- */
-import { describe, expect, it, afterAll, beforeEach } from 'vitest';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { afterAll, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
-import {
-  registerAuthorTool,
-  setAuthorIntentProvider,
-  setAuthorJudgeDeps,
-  setAuthorFeedbackDbPath,
-  setDirectingDeps,
-  type AuthorIntentRequest,
-} from '../../src/tools/prompt-author.js';
-import { getGeneration, recordFeedback } from '../../src/pe-framework/feedback/store.js';
-import type { CriticFinding, CriticProvider } from '../../src/pe-framework/eval/critic.js';
-import type { EvidenceDeps } from '../../src/pe-framework/eval/evidence.js';
-import type { StageResult } from '../../src/pe-framework/pipeline/types.js';
-import { stubCtx, runTool, dDeps, dBeat, dShot } from './helpers.js';
-import { closeCatalog } from '../../src/pe-framework/dialect/anima-catalog.js';
+import animaPack from '../../src/packs/anima/pack.js';
+import { closeCatalog } from '../../src/packs/anima/knowledge/catalog.js';
+import { getFeedback, getGeneration, recordFeedback, recordGeneration } from '../../src/kernel/store/feedback-store.js';
+import { judgeTopLevel } from '../../src/tools/prompt-author.js';
+import type { StageResult } from '../../src/kernel/stage/types.js';
+import type { PackAuthorServices, PackDeps, PackInput, PackIntentDraft } from '../../src/kernel/pack/types.js';
+import type { SemanticBlueprint } from '../../src/kernel/store/blueprint-semantic-schema.js';
 
-const cfg = { temperature: 0.7 };
-
-const GOOD_SLOTS = { slots: { count_gender: ['1girl'], appearance: ['long hair'] } };
-
-function tool() {
-  return registerAuthorTool(stubCtx() as never, cfg as never);
-}
-
-/** mock criticProvider：按调用次序返回预置 JSON；THROW 表示抛错 */
-function criticOf(responses: string[]) {
-  const fn = (async () => {
-    fn.calls++;
-    const next = responses[Math.min(fn.calls - 1, responses.length - 1)];
-    if (next === 'THROW') throw new Error('judge llm down');
-    return next;
-  }) as unknown as CriticProvider & { calls: number };
-  fn.calls = 0;
-  return fn;
-}
-
-// D10（外部基准 2026-09）：rubric 扩为 7 维（composition/lighting-color/aesthetic-vocabulary 替换 aesthetics），
-// critic mock 的维度分必须与 ANIMA_RUBRIC 维度 id 精确一致（dimensionScoresOf 缺/多即 invalid_dimensions）
-const dimScores = (v: number) => ({
-  'tag-order': v,
-  contradiction: v,
-  'tag-evidence': v,
-  'negative-template': v,
-  composition: v,
-  'lighting-color': v,
-  'aesthetic-vocabulary': v,
-});
-const PASS_JSON = JSON.stringify({ verdict: 'pass', dimensionScores: dimScores(90), findings: [], praise: [] });
-const NEEDS_FIX = {
-  severity: 'major',
-  dimension: 'tag-order',
-  problem: 'tag 顺序错',
-  evidence: { tool: 'catalog', query: '1girl', result: 'canonical,n=120' },
-  requiredFix: '把质量词前移到主体前',
+const semantic: SemanticBlueprint = {
+  schema_version: 1,
+  media: 'image',
+  core: { concept: 'a girl on a rooftop at dusk', scene: { environment: 'rooftop', time_of_day: 'dusk', weather: 'clear', lighting_idea: 'lantern light' }, style_hints: [] },
+  subjects: [{ id: 'S1', count: 1, identity: 'a girl', appearance: 'long black hair', pose: 'standing', expression: 'soft smile' }],
+  composition: { framing: 'full body', camera_angle: 'eye level', placement: 'right third' },
+  mood: 'nocturnal',
+  negative_hints: [],
 };
-const NEEDS_JSON = JSON.stringify({
-  verdict: 'needs_revision',
-  dimensionScores: dimScores(50),
-  findings: [NEEDS_FIX],
-  praise: [],
+const tags = [
+  'long hair', 'short hair', 'twintails', 'ponytail', 'braid', 'bob cut', 'ahoge', 'hime cut',
+  'blunt bangs', 'side ponytail', 'black hair', 'brown hair', 'blue hair', 'red hair', 'white hair',
+  'purple hair', 'pink hair', 'grey hair', 'green hair', 'blonde hair', 'blue eyes', 'red eyes',
+  'green eyes', 'brown eyes', 'purple eyes',
+];
+const writerOutput = JSON.stringify({
+  tags: tags.map((text) => ({ text, source_concept: 'character appearance' })),
+  nl: 'A girl with long hair stands on a rooftop at dusk.',
+  negative: [],
 });
 
-const mockEvidence: EvidenceDeps = {
-  catalog: (q) => [{ tag: q, kind: 'canonical', count: 1 }],
-  aesthetics: (q) => ({ concreteness: 'pass', query_len: q.length }),
-};
+function input(overrides: Partial<PackInput> = {}): PackInput {
+  return { input: 'a girl on a rooftop at dusk', rating: 'safe', judgeMode: 'fast', judgeModeExplicit: 'fast', captain: 'off', enrich: false, ...overrides };
+}
+function successIntent(): PackAuthorServices['runIntent'] {
+  return async (): Promise<PackIntentDraft> => ({ semantic, missing: [] });
+}
+afterAll(() => closeCatalog());
 
-describe('Task6 规格1（T9 迁移）显式关闭回退：judge_mode:off + enrich:false 与一期缺省逐字段一致', () => {
-  it('显式 judge_mode:off + enrich:false → 行为与现版本一致（除 generation_id），critic/enrich provider 零调用', async () => {
-    const critic = criticOf([PASS_JSON]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    const intentCalls: AuthorIntentRequest[] = [];
-    setAuthorIntentProvider(async (req) => {
-      intentCalls.push(req);
-      return GOOD_SLOTS as never;
+describe('Anima pack auditor and feedback-store contracts', () => {
+  it('projects an auditor pass into the pack author record and StageResult feedback', async () => {
+    const roles: string[] = [];
+    const runAgent: NonNullable<PackDeps['runAgent']> = async (roleId) => {
+      roles.push(roleId);
+      if (roleId === 'writer') return writerOutput;
+      if (roleId === 'auditor') return JSON.stringify({ verdict: 'pass', findings: [], praise: ['grounded details'] });
+      throw new Error(`unexpected role ${roleId}`);
+    };
+    const outcome = await animaPack.run(input(), {
+      author: { runIntent: successIntent() },
+      runAgent,
+      hasAgent: (roleId) => roleId === 'writer' || roleId === 'auditor',
     });
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'anima', input: 'cat portrait', judge_mode: 'off', enrich: false }),
-      ),
-    );
-    expect(raw.ok).toBe(true);
-    expect(raw.result.positive).toBe('masterpiece, best quality, score_7, safe, 1girl, long hair');
-    expect(critic.calls).toBe(0);
-    expect(raw.judge).toBeUndefined();
-    expect(raw.debate).toBeUndefined();
-    expect(raw.judgeFeedback).toBeUndefined();
-    expect(raw.enrichment).toBeUndefined();
-    expect(intentCalls[0].input).toBe('cat portrait');
-    expect(typeof raw.generation_id).toBe('string');
-    expect(raw.generation_id).toMatch(/^gen_\d+_[0-9a-z]+$/);
-  });
-});
 
-describe('规格2 fast + 评审 pass', () => {
-  it('Envelope 带 judge.verdict=pass、debate 单轮', async () => {
-    const critic = criticOf([PASS_JSON]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    setAuthorIntentProvider(async () => GOOD_SLOTS as never);
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'anima', input: 'cat portrait', judge_mode: 'fast', enrich: false }),
-      ),
-    );
-    expect(raw.ok).toBe(true);
-    expect(raw.judge).toMatchObject({ verdict: 'pass' });
-    expect(raw.debate).toHaveLength(1);
-    expect(critic.calls).toBe(1);
+    expect(roles).toEqual(['writer', 'auditor']);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.authorRecord?.topLevel?.auditor).toMatchObject({ verdict: 'pass', findings: [] });
+    expect(outcome.authorRecord?.stage.result).toMatchObject({ positive: expect.any(String), negative: expect.any(String) });
+    expect(outcome.authorRecord?.stage.judgeFeedback).toEqual([]);
   });
-});
 
-describe('规格3 fast + needs_revision 终态 → 工具层 max-2 闭环消费 judgeFeedback', () => {
-  it('judgeFeedback 拼进修正轮 feedback（intent provider 收到 finding 文本）；两轮后停，loop_exhausted 语义不变', async () => {
-    const critic = criticOf([NEEDS_JSON]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    const intentCalls: AuthorIntentRequest[] = [];
-    setAuthorIntentProvider(async (req) => {
-      intentCalls.push(req);
-      return GOOD_SLOTS as never;
+  it('routes an auditor finding through the independent repair role and re-audits the repaired result', async () => {
+    const roles: string[] = [];
+    const repairPrompts: string[] = [];
+    const runAgent: NonNullable<PackDeps['runAgent']> = async (roleId, taskText) => {
+      roles.push(roleId);
+      if (roleId === 'writer' || roleId === 'repairer') {
+        if (roleId === 'repairer') repairPrompts.push(taskText);
+        return writerOutput;
+      }
+      if (roleId === 'auditor' && roles.filter((seen) => seen === 'auditor').length === 1) {
+        return JSON.stringify({ verdict: 'needs_revision', findings: [{ severity: 'major', dimension: 'tag-selection', problem: 'duplicate tag evidence', evidence: { tool: 'catalog', query: 'hair', result: 'canonical' }, requiredFix: 'remove unsupported tag' }], praise: [] });
+      }
+      if (roleId === 'auditor') return JSON.stringify({ verdict: 'pass', findings: [], praise: [] });
+      throw new Error(`unexpected role ${roleId}`);
+    };
+    const outcome = await animaPack.run(input(), {
+      author: { runIntent: successIntent() },
+      runAgent,
+      hasAgent: (roleId) => ['writer', 'auditor', 'repairer'].includes(roleId),
     });
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'anima', input: 'cat portrait', judge_mode: 'fast', enrich: false }),
-      ),
-    );
-    // 首轮 + 2 轮修正 = intent 3 次调用；评审在每轮 runStage 内发生 = critic 3 次
-    expect(intentCalls).toHaveLength(3);
-    expect(critic.calls).toBe(3);
-    // 修正轮 feedback 含规则 gate 行 + judgeFeedback 行（finding 文本必须出现）
-    expect(intentCalls[1].feedback).toContain('把质量词前移到主体前');
-    expect(raw.ok).toBe(true); // 规则审计通过 → ok 不变
-    expect(raw.judge).toMatchObject({ verdict: 'needs_revision' });
-    expect(raw.judgeFeedback).toEqual(['[major] 把质量词前移到主体前']);
-    expect(raw.observability.corrections).toBe(2);
-    // 2026-09-12 P3：judge needs_revision 耗尽修正轮 → 必须浮出 loop_exhausted（此前静默交付，
-    // 下游误报「评审 pass」——真实样本 session 89a0dce0）
-    expect(raw.advisories).toContain('loop_exhausted:true');
-  });
-});
 
-describe('规格4 judge LLM 全挂 → 降级出稿', () => {
-  it('ok 仍为 true，judge.skipped=true，advisories 含 judge_skipped', async () => {
-    const critic = criticOf(['THROW']);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    setAuthorIntentProvider(async () => GOOD_SLOTS as never);
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'anima', input: 'cat portrait', judge_mode: 'fast', enrich: false }),
-      ),
-    );
-    expect(raw.ok).toBe(true);
-    expect(raw.judge).toMatchObject({ skipped: true });
-    expect(raw.advisories).toContain('judge_skipped');
-    expect(raw.debate).toBeUndefined();
+    expect(roles[0]).toBe('writer');
+    expect(roles.filter((role) => role === 'auditor').length).toBeGreaterThanOrEqual(2);
+    expect(roles.filter((role) => role === 'repairer').length).toBeGreaterThanOrEqual(1);
+    expect(repairPrompts[0]).toContain('remove unsupported tag');
+    expect(outcome.ok).toBe(true);
+    expect(outcome.authorRecord?.repairRounds).toBeGreaterThan(0);
+    expect(outcome.authorRecord?.stage.result.positive).not.toBe('');
+    expect(outcome.authorRecord?.topLevel?.auditor).toMatchObject({ verdict: 'pass' });
   });
-});
 
-describe('规格7 (directing) 规则 critical 驱动闭环：judge critic 零调用、judge 三字段不投影、loop_exhausted 照常', () => {
-  it('Envelope 无 judge/debate/judgeFeedback 字段；advisories 无 judge_skipped；S5 耗尽 → loop_exhausted:true + ok=false', async () => {
-    const critic = criticOf([PASS_JSON]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    // 2 镜均 1s（G-duration critical），repairer 永不修复 → S5 耗尽
-    setDirectingDeps(dDeps({
-      beatDirectorRunner: async () => JSON.stringify({ beats: [dBeat('B01', [dShot('B01-S1', 1), { ...dShot('B01-S2', 1), time: '00:01' }])] }),
-      repairerRunner: async () => JSON.stringify({ what: 'still bad' }),
-    }));
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), {
-          target: 'h3',
-          input: 'cat stretch',
-          judge_mode: 'fast',
-        }),
-      ),
-    );
-    expect(raw.ok).toBe(false);
-    // directing 管线不走 judge critic：评审字段缺省
-    expect(raw.judge).toBeUndefined();
-    expect(raw.debate).toBeUndefined();
-    expect(raw.judgeFeedback).toBeUndefined();
-    expect(critic.calls).toBe(0);
-    expect(raw.advisories).not.toContain('judge_skipped');
-    expect(raw.advisories).toContain('loop_exhausted:true');
-    expect(raw.observability.corrections).toBe(4); // P0-1（A 路审查）：≤2 轮/镜——2 镜 × 2 轮 = 4
-    expect(raw.generation_id).toMatch(/^gen_\d+_[0-9a-z]+$/);
-    setDirectingDeps(null);
-  });
-});
-
-describe('Round7 T4 规格5：judgeTopLevel 投影联动收紧（ruleCriticalSkip 防御契约，构造直调）', () => {
-  it('ruleCriticalSkip 时 judge/debate/judgeFeedback 三字段均不投影（杜绝 judge 缺省却带 debate 的不一致 envelope）；其他 skipped reason 保持 judge 投影', async () => {
-    // 直调构造：runStage 的 ruleCritical 分支本就早退（debate=[]/judgeFeedback=undefined），
-    // 投影联动只能在该分支的防御契约层面构造验证
-    const { judgeTopLevel } = await import('../../src/tools/prompt-author.js');
-    const base = { ok: true, result: {}, gates: [], advisories: [], assumptions: [], targetSlotHint: 't2i.prompt' };
-    const suppressed = judgeTopLevel({
-      ...base,
+  it('omits rule-critical skipped judge metadata but keeps ordinary judge projection fields', () => {
+    const skipped = {
+      ok: true, result: {}, gates: [], advisories: [], assumptions: [], targetSlotHint: 't2i.prompt',
       judge: { skipped: true, reason: 'rule_critical' },
-      debate: [{ round: 1, reviewer: { findings: [], score: 0 } }],
-      judgeFeedback: ['[major] fix'],
-    } as StageResult);
-    expect(suppressed).toEqual({});
-    // 对照：非 ruleCritical 的 skipped（如 LLM 故障）保持投影（judge_skipped advisory 可见）
-    const llmDown = judgeTopLevel({ ...base, judge: { skipped: true, reason: 'critic_error:boom' } } as StageResult);
-    expect(llmDown).toEqual({ judge: { skipped: true, reason: 'critic_error:boom' } });
-  });
-});
+    } as unknown as StageResult;
+    expect(judgeTopLevel(skipped)).toEqual({});
 
-describe('规格6 strict：revisionProvider 接线（mock 验证对抗二轮）', () => {
-  it('首评 needs_revision → revisionProvider 修正稿 → 复审（A2 独立契约）全关闭 → pass，debate 两轮含 reviser', async () => {
-    // A2 迁移（spec §10.1-A2）：复审 round2 不再是全量评审 JSON，而是关闭/反驳裁决契约
-    const REV_PASS_JSON = JSON.stringify({
-      verdict: 'pass',
-      closedFindingIds: ['f1'],
-      unresolved: [],
-      rebuttalVerdicts: [],
+    const judged = {
+      ...skipped,
+      judge: { verdict: 'pass', score: 92 },
+      debate: { rounds: [{ round: 1 }] },
+      judgeFeedback: ['retain the key detail'],
+    } as unknown as StageResult;
+    expect(judgeTopLevel(judged)).toMatchObject({
+      judge: { verdict: 'pass', score: 92 },
+      debate: { rounds: [{ round: 1 }] },
+      judgeFeedback: ['retain the key detail'],
     });
-    const critic = criticOf([NEEDS_JSON, REV_PASS_JSON]);
-    let revisionInput: { compiled: unknown; findings: unknown[]; praise: unknown } | null = null;
-    const revisionProvider = async (compiled: unknown, findings: CriticFinding[], praise: string[]) => {
-      revisionInput = { compiled, findings, praise };
-      const c = compiled as Record<string, unknown>;
-      return {
-        compiled: { ...c, positive: `${String(c.positive)}, detailed face` },
-        changes: ['补具体细节 tag'],
-        revisionNote: '已把质量词前移并补细节',
-        rebuttals: [],
-      };
-    };
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence, revisionProvider });
-    setAuthorIntentProvider(async () => GOOD_SLOTS as never);
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), {
-          target: 'anima',
-          input: 'cat portrait',
-          judge_mode: 'strict',
-          enrich: false,
-        }),
-      ),
-    );
-    expect(raw.ok).toBe(true);
-    expect(critic.calls).toBe(2);
-    expect(raw.judge).toMatchObject({ verdict: 'pass' });
-    expect(raw.debate).toHaveLength(2);
-    expect(raw.debate[0].reviser).toBeUndefined();
-    expect(raw.debate[1].reviser).toBeDefined();
-    expect(raw.debate[1].reviser.changes).toEqual(['补具体细节 tag']);
-    // 修正稿结果落 result
-    expect(String(raw.result.positive)).toContain('detailed face');
-    // revisionProvider 确实收到了首轮 compiled 与 findings
-    const ri = revisionInput as unknown as {
-      compiled: Record<string, unknown>;
-      findings: Array<{ requiredFix: string }>;
-    };
-    expect(ri).not.toBeNull();
-    expect(ri.findings[0].requiredFix).toBe('把质量词前移到主体前');
-  });
-});
-
-// final review C1：author 成功出口落库 generations（飞轮死链修复）
-describe('final-fix C1：author 落库 generations', () => {
-  let dbDir: string;
-  beforeEach(() => {
-    dbDir = mkdtempSync(join(tmpdir(), 'pm-author-db-'));
-    setAuthorFeedbackDbPath(join(dbDir, 'feedback.sqlite'));
   });
 
-  it('fast + pass → generation 记录存在且 judge_score 正确；feedback record 可挂', async () => {
-    const critic = criticOf([PASS_JSON]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    setAuthorIntentProvider(async () => GOOD_SLOTS as never);
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'anima', input: 'cat portrait', judge_mode: 'fast', enrich: false }),
-      ),
-    );
-    expect(raw.ok).toBe(true);
-    const gen = getGeneration(join(dbDir, 'feedback.sqlite'), raw.generation_id);
-    expect(gen).toBeDefined();
-    expect(gen!.target).toBe('anima');
-    expect(gen!.judge_mode).toBe('fast');
-    expect(gen!.judge_score).toBe(90);
-    expect(gen!.judge_verdict).toBe('pass');
-    expect(gen!.input_digest).toBe(createHash('sha256').update('cat portrait', 'utf8').digest('hex'));
-    expect(String(gen!.final_output)).toContain('1girl, long hair');
-    expect(gen!.debate_json).toBeDefined();
-    // 飞轮回路闭合：该 generation_id 可直接挂人工反馈
-    const fb = recordFeedback(join(dbDir, 'feedback.sqlite'), { generation_id: raw.generation_id, rating: 4 });
-    expect(fb).toEqual({ ok: true });
+  it('stores generation and human feedback independently of the author tool', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'author-feedback-store-'));
+    const dbPath = join(directory, 'feedback.sqlite');
+    const id = 'gen_pack_contract';
+    const sourceInput = 'a girl on a rooftop at dusk';
+    const finalOutput = JSON.stringify({ positive: 'safe, 1girl, long hair', negative: 'bad anatomy' });
+    try {
+      recordGeneration(dbPath, {
+        id, created_at: Date.now(), target: 'anima', judge_mode: 'fast',
+        input_digest: createHash('sha256').update(sourceInput, 'utf8').digest('hex'),
+        final_output: finalOutput, judge_score: 92, judge_verdict: 'pass', repair_rounds: 1, enrich: 0, rating: 'safe',
+      });
+      expect(getGeneration(dbPath, id)).toMatchObject({ target: 'anima', judge_score: 92, judge_verdict: 'pass', final_output: finalOutput });
+      expect(recordFeedback(dbPath, { generation_id: id, rating: 5, tags: ['accurate'], notes: 'kept the requested details' })).toEqual({ ok: true });
+      expect(getFeedback(dbPath, id)).toMatchObject({ rating: 5, tags: ['accurate'], notes: 'kept the requested details' });
+      expect(recordFeedback(dbPath, { generation_id: 'missing-generation', rating: 3 })).toEqual({ ok: false, code: 'generation_not_found' });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
-
-  it('judge skipped（LLM 故障）→ 记录存在但不填 judge_score/verdict', async () => {
-    const critic = criticOf(['THROW']);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    setAuthorIntentProvider(async () => GOOD_SLOTS as never);
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'anima', input: 'cat portrait', judge_mode: 'fast', enrich: false }),
-      ),
-    );
-    const gen = getGeneration(join(dbDir, 'feedback.sqlite'), raw.generation_id);
-    expect(gen).toBeDefined();
-    expect(gen!.judge_score).toBeUndefined();
-    expect(gen!.judge_verdict).toBeUndefined();
-  });
-
-  it('judge_mode=off → 也落库（judge_mode=off，无 judge 字段）', async () => {
-    setAuthorJudgeDeps(null);
-    setAuthorIntentProvider(async () => GOOD_SLOTS as never);
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'anima', input: 'cat portrait', judge_mode: 'off', enrich: false }),
-      ),
-    );
-    const gen = getGeneration(join(dbDir, 'feedback.sqlite'), raw.generation_id);
-    expect(gen).toBeDefined();
-    expect(gen!.judge_mode).toBe('off');
-    expect(gen!.judge_score).toBeUndefined();
-  });
-
-  it('落库失败 → 不阻塞出稿，advisories 含 feedback_write_failed', async () => {
-    // 父路径是文件 → mkdirSync/openDb 必失败
-    const blocker = join(dbDir, 'not-a-dir');
-    writeFileSync(blocker, 'x', 'utf8');
-    setAuthorFeedbackDbPath(join(blocker, 'feedback.sqlite'));
-    setAuthorJudgeDeps(null);
-    setAuthorIntentProvider(async () => GOOD_SLOTS as never);
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'anima', input: 'cat portrait', judge_mode: 'off', enrich: false }),
-      ),
-    );
-    expect(raw.ok).toBe(true);
-    expect(String(raw.result.positive)).toContain('1girl');
-    expect(raw.advisories).toContain('feedback_write_failed');
-  });
-});
-
-/* ── T4（spec §10.2-A3/A4, §10.4-A12/A13）：makeRevisionProvider v2 工具面 ── */
-
-const dimScores5 = (v: number) => ({
-  'tag-order': v,
-  contradiction: v,
-  'tag-evidence': v,
-  'negative-template': v,
-  composition: v,
-  'lighting-color': v,
-  'aesthetic-vocabulary': v,
-});
-const REV_CLOSE_F1 = JSON.stringify({
-  verdict: 'pass',
-  closedFindingIds: ['f1'],
-  unresolved: [],
-  rebuttalVerdicts: [],
-});
-
-describe('T4 规格1 praise 锚点 + 规格3 patch 失败回退整稿重拆', () => {
-  it('首轮 praise 非空 → 修订 prompt 含「以下优点须保留：…」+ 条目 + 禁删指令；定位不到字段 → fallback:full-rebuild', async () => {
-    const finding = {
-      severity: 'major',
-      dimension: 'aesthetic-vocabulary',
-      problem: '夜空氛围不足',
-      evidence: { tool: 'catalog', query: 'night sky', result: 'night sky atmosphere' },
-      requiredFix: 'starry sky backdrop',
-    };
-    const NEEDS_PRAISE = JSON.stringify({
-      verdict: 'needs_revision',
-      dimensionScores: dimScores5(50),
-      findings: [finding],
-      praise: ['构图干净'],
-    });
-    const critic = criticOf([NEEDS_PRAISE, REV_CLOSE_F1]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence }); // 不注入 revisionProvider → 生产 makeRevisionProvider
-    const intentCalls: AuthorIntentRequest[] = [];
-    setAuthorIntentProvider(async (req) => {
-      intentCalls.push(req);
-      return GOOD_SLOTS as never;
-    });
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), {
-          target: 'anima',
-          input: 'cat portrait',
-          judge_mode: 'strict',
-          enrich: false,
-        }),
-      ),
-    );
-    expect(raw.judge).toMatchObject({ verdict: 'pass' });
-    // patch 定位不到字段（night sky 与 1girl/long hair 零交集）→ 回退整稿重拆（intent 第 2 次调用）
-    expect(intentCalls).toHaveLength(2);
-    const fb = intentCalls[1].feedback ?? '';
-    expect(fb).toContain('以下优点须保留');
-    expect(fb).toContain('构图干净');
-    expect(fb).toContain('不得删除上述优点对应的内容');
-    expect(fb).toContain('starry sky backdrop');
-    expect(raw.debate[1].reviser.changes).toContain('fallback:full-rebuild');
-  });
-});
-
-describe('T4 规格3 稿内编辑成功（anima 槽字段 patch，不重拆）', () => {
-  it('finding 定位到 1girl 所在槽 → requiredFix 追加为该槽 tag，intent provider 不再调用，changes 记录所改字段', async () => {
-    // F4：requiredFix 用英文——patch 会把 requiredFix 注入 positive 槽位，CJK 文本会被
-    // cjk_in_positive（critical）守门拦下并触发重拆闭环，patch 路径需 CJK-free 输入才能测到
-    const NEEDS_FIX_EN = {
-      severity: 'major',
-      dimension: 'tag-order',
-      problem: 'tag order wrong',
-      evidence: { tool: 'catalog', query: '1girl', result: 'canonical,n=120' },
-      requiredFix: 'move quality tags before subject',
-    };
-    const NEEDS_JSON_EN = JSON.stringify({
-      verdict: 'needs_revision',
-      dimensionScores: dimScores(50),
-      findings: [NEEDS_FIX_EN],
-      praise: [],
-    });
-    const critic = criticOf([NEEDS_JSON_EN, REV_CLOSE_F1]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    const intentCalls: AuthorIntentRequest[] = [];
-    setAuthorIntentProvider(async (req) => {
-      intentCalls.push(req);
-      return GOOD_SLOTS as never;
-    });
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), {
-          target: 'anima',
-          input: 'cat portrait',
-          judge_mode: 'strict',
-          enrich: false,
-        }),
-      ),
-    );
-    // patch 成功 → 不重拆（intent 只有 round 0 一次调用）
-    expect(intentCalls).toHaveLength(1);
-    expect(String(raw.result.positive)).toContain('move quality tags before subject');
-    expect(raw.debate[1].reviser.changes[0]).toContain('patch:slot count_gender');
-    expect(raw.debate[1].reviser.changes.join('\n')).not.toContain('fallback');
-    expect(raw.judge).toMatchObject({ verdict: 'pass' });
-    expect(critic.calls).toBe(2);
-  });
-});
-
-describe('T4 规格2 结构化 rebuttals（requiredFix 已在稿内 → 带证据反驳）', () => {
-  it('patch 路径产 rebuttals 直通 debate round2.reviser.rebuttals（provider 优先于 reviewer-accepted 映射）', async () => {
-    const SLOTS = { slots: { count_gender: ['1girl'], appearance: ['detailed face'] } };
-    const finding = {
-      severity: 'minor',
-      dimension: 'aesthetic-vocabulary',
-      problem: '细节不足',
-      evidence: { tool: 'catalog', query: 'detailed face', result: 'detailed face already present' },
-      requiredFix: 'detailed face',
-    };
-    const NEEDS = JSON.stringify({
-      verdict: 'needs_revision',
-      dimensionScores: dimScores5(60),
-      findings: [finding],
-      praise: [],
-    });
-    const REV_ACCEPT = JSON.stringify({
-      verdict: 'pass',
-      closedFindingIds: [],
-      unresolved: [],
-      rebuttalVerdicts: [{ finding_id: 'f1', accepted: true, reason: '反驳成立' }],
-    });
-    const critic = criticOf([NEEDS, REV_ACCEPT]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    setAuthorIntentProvider(async () => SLOTS as never);
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), {
-          target: 'anima',
-          input: 'cat portrait',
-          judge_mode: 'strict',
-          enrich: false,
-        }),
-      ),
-    );
-    const reb = raw.debate[1].reviser.rebuttals;
-    expect(reb).toHaveLength(1);
-    expect(reb[0].finding_id).toBe('f1');
-    expect(reb[0].rebuttal).toContain('已在稿内');
-    expect(reb[0].evidence).toContain('detailed face');
-    expect(reb[0].evidence).not.toBe('reviewer-accepted'); // provider 一手证据优先
-  });
-});
-
-describe('T4 规格3 (directing) 逐镜修复：auditor finding → S5 repairer 重写该镜内容，不重拆', () => {
-  it('finding 定位到镜 → repairer 输出替换该镜字段，编译后 prompt 含修复文本', async () => {
-    setDirectingDeps(dDeps({
-      beatDirectorRunner: async () => JSON.stringify({ beats: [dBeat('B01', [dShot('B01-S1', 4)])] }),
-      shotWriterRunner: async () => JSON.stringify({ shots: [{ what: 'A cat stretches', who: 'S1', duration: 4 }] }),
-      auditorRunner: async () => JSON.stringify({ verdict: 'needs_revision', findings: [{ severity: 'major', dimension: 'Story', problem: '动作不清晰', requiredFix: 'The cat yawns and blinks slowly' }] }),
-      repairerRunner: async () => JSON.stringify({ what: 'The cat yawns and blinks slowly', who: 'S1' }),
-    }));
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), { target: 'h3', input: 'cat stretch', judge_mode: 'fast' }),
-      ),
-    );
-    expect(String(raw.result.text)).toContain('The cat yawns and blinks slowly');
-    expect(raw.observability.corrections).toBe(1);
-    expect(raw.quality).toBe('degraded');
-    expect(raw.next_action).toBe('ok');
-    setDirectingDeps(null);
-  });
-});
-
-describe('T4 规格4 judgeRepair=false 修正轮跳过评审', () => {
-  it('judge_mode=fast + judgeRepair:false → critic 仅首轮 1 次调用，闭环由规则 gates + judgeFeedback 首轮投影驱动', async () => {
-    const critic = criticOf([NEEDS_JSON]);
-    setAuthorJudgeDeps({ criticProvider: critic, evidenceDeps: mockEvidence });
-    const intentCalls: AuthorIntentRequest[] = [];
-    setAuthorIntentProvider(async (req) => {
-      intentCalls.push(req);
-      return GOOD_SLOTS as never;
-    });
-    const raw = JSON.parse(
-      String(
-        await runTool(stubCtx(), tool(), {
-          target: 'anima',
-          input: 'cat portrait',
-          judge_mode: 'fast',
-          enrich: false,
-          judgeRepair: false,
-        }),
-      ),
-    );
-    expect(critic.calls).toBe(1); // 修正轮 provider 零调用
-    expect(intentCalls).toHaveLength(2); // 首轮 + 1 轮修正（judgeFeedback 首轮投影驱动）
-    expect(raw.observability.corrections).toBe(1);
-    expect(raw.ok).toBe(true);
-    expect(raw.judge).toMatchObject({ verdict: 'needs_revision' });
-  });
-});
-
-afterAll(() => {
-  setAuthorIntentProvider(null);
-  setAuthorJudgeDeps(null);
-  setAuthorFeedbackDbPath(null);
-  closeCatalog();
 });

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { registerStyleListTool } from '../../src/tools/style-list.js';
-import { loadStylePresets } from '../../src/pe-framework/styles/registry.js';
+import { loadStylePresets } from '../../src/kernel/styles/registry.js';
+import { setPresetRoot } from '../../src/kernel/resources/resolve.js';
 import { stubCtx, runTool } from '../plugin/helpers.js';
 
 const def = () => registerStyleListTool(null as never, {} as never);
@@ -54,6 +58,9 @@ describe('style_list (spec §9)', () => {
     const upper = JSON.parse(String(await runTool(stubCtx(), def(), { query: 'RELLA' })));
     expect(upper.length).toBe(hits.length);
   });
+  it('pending pack filter fails explicitly', async () => {
+    await expect(runTool(stubCtx(), def(), { applies_to: 'sd' })).rejects.toThrow(/applies_to.*未装配或未就绪/);
+  });
   it('invalid enum inputs fail with explicit message', async () => {
     await expect(runTool(stubCtx(), def(), { rating: 'bogus' })).rejects.toThrow(/rating/);
     await expect(runTool(stubCtx(), def(), { category: 'bogus' })).rejects.toThrow(/category/);
@@ -69,6 +76,35 @@ describe('style_list (spec §9)', () => {
     for (const p of mixed) {
       expect(p.category).toBe('anime');
       expect(p.rating).toBe('safe');
+    }
+  });
+  it('applies_to selects and merges the chosen pack style overlay', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'style-list-pack-'));
+    const sharedDir = join(root, 'plugins', 'prompt-forge', 'assets', 'style-presets');
+    const overlayDir = join(root, 'assets', 'packs', 'anima', 'styles');
+    mkdirSync(sharedDir, { recursive: true });
+    mkdirSync(overlayDir, { recursive: true });
+    const preset = (id: string, applies_to: string[], source: string) => ({
+      id, name: id, category: 'photography', rating: 'safe',
+      fragments: { image: 'image phrase', video: 'video phrase' },
+      negative_hints: ['negative'], artist_hints: [], artist_max: 1, applies_to, source,
+    });
+    writeFileSync(join(sharedDir, 'overlay_override_test.json'), JSON.stringify(preset('overlay_override_test', ['anima', 'h3'], 'shared')), 'utf8');
+    writeFileSync(join(overlayDir, 'anima_overlay_test.json'), JSON.stringify(preset('anima_overlay_test', ['anima'], 'pack-overlay')), 'utf8');
+    writeFileSync(join(overlayDir, 'overlay_override_test.json'), JSON.stringify(preset('overlay_override_test', ['anima'], 'pack-overlay')), 'utf8');
+    setPresetRoot(root);
+    try {
+      const all = JSON.parse(String(await runTool(stubCtx(), def(), {})));
+      const anima = JSON.parse(String(await runTool(stubCtx(), def(), { applies_to: 'anima' })));
+      const h3 = JSON.parse(String(await runTool(stubCtx(), def(), { applies_to: 'h3' })));
+      expect(all.some((p: { id: string }) => p.id === 'anima_overlay_test')).toBe(true);
+      expect(anima.some((p: { id: string }) => p.id === 'anima_overlay_test')).toBe(true);
+      expect(h3.some((p: { id: string }) => p.id === 'anima_overlay_test')).toBe(false);
+      expect(anima.find((p: { id: string }) => p.id === 'overlay_override_test')?.source).toBe('pack-overlay');
+      expect(h3.find((p: { id: string }) => p.id === 'overlay_override_test')?.source).toBe('shared');
+    } finally {
+      setPresetRoot(undefined);
+      rmSync(root, { recursive: true, force: true });
     }
   });
   it('audit #5: description interpolates the live preset count at registration (no hardcoded count)', () => {

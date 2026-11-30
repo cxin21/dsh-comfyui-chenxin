@@ -28,7 +28,7 @@ export interface ToolDefLike {
 }
 
 export interface StubContext {
-  tools: { registered: ToolDefLike[]; register(def: ToolDefLike): () => void };
+  tools: { registered: ToolDefLike[]; register(def: ToolDefLike): () => void; guard(fn: unknown): () => void };
   llm: { calls: GenerateOptions[]; stream(options: GenerateOptions): AsyncIterable<StreamChunk> };
   settings?: { get(): Record<string, string>; update(p: object): Promise<void>; replace(s: object): Promise<void> };
   effect(): void;
@@ -48,6 +48,9 @@ export function stubCtx(opts: { stream?: StreamChunk[]; settings?: StubContext['
       registered: [],
       register(def) {
         this.registered.push(def);
+        return () => {};
+      },
+      guard(_fn: unknown) {
         return () => {};
       },
     },

@@ -8,13 +8,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { recordGeneration, recordFeedback, type GenerationRow } from '../../../src/pe-framework/feedback/store.js';
+import { recordGeneration, recordFeedback, type GenerationRow } from '../../../src/kernel/store/feedback-store.js';
 import {
   runOptimizeLoop,
   runIterations,
   type LoopOptions,
   type LoopDeps,
-} from '../../../src/pe-framework/optimize/loop.js';
+} from '../../../src/kernel/optimize/loop.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'optimize-loop-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

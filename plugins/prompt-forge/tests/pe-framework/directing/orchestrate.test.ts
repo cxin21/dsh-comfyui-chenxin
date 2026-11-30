@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { orchestrateDirecting, type DirectingDeps } from '../../../src/pe-framework/directing/orchestrate.js'
-import { checkDirectingIr } from '../../../src/pe-framework/directing/continuity-check.js'
-import type { ScriptIr } from '../../../src/pe-framework/directing/ir-schema.js'
-import { CallerCancelledError } from '../../../src/pe-framework/llm/cancel.js'
+import { orchestrateDirecting, type DirectingDeps } from '../../../src/packs/h3/pipeline/index.js'
+import { checkDirectingIr } from '../../../src/packs/h3/audit/continuity.js'
+import type { ScriptIr } from '../../../src/packs/h3/dialect/ir-schema.js'
+import { CallerCancelledError } from '../../../src/kernel/llm/cancel.js'
 
 const SCRIPT_IR: ScriptIr = {
   characters: [{ id: 'S1', name: '御姐', appearance_lock: 'tall', wardrobe: 'bodysuit', notes: '' }] as ScriptIr['characters'],
@@ -63,6 +63,18 @@ describe('orchestrateDirecting（spec §3/§7/§8）', () => {
     expect(r.quality).toBe('passed')
     expect(r.corrections).toBe(0)
     expect(r.storyboard.beats).toHaveLength(1)
+  })
+
+  it('将用户原始制作约束传给 S2，避免 ScriptIR 丢失时长/画幅/单镜要求', async () => {
+    const sourceRequest = 'Exactly one continuous 4-second T2VA establishing shot in 16:9; do not split into multiple Beats.'
+    let beatDirectorPrompt = ''
+    const result = await orchestrateDirecting(
+      { script: sourceRequest, stage: 't2va' },
+      baseDeps({ beatDirectorRunner: async (taskText) => { beatDirectorPrompt = taskText; return BEAT_DIRECTOR_OUT } }),
+    )
+    expect(result.ok).toBe(true)
+    expect(beatDirectorPrompt).toContain(sourceRequest)
+    expect(beatDirectorPrompt).toContain('明确的时长、画幅、镜数和单镜头约束')
   })
 
   it('S1 失败 → fail-fast 显式错误', async () => {
@@ -152,7 +164,7 @@ describe('orchestrateDirecting（spec §3/§7/§8）', () => {
 
   it('R3（spec §4 Δ3）：reference_plan 绑定编译——ref2va 主体声明非空', async () => {
     const r = await orchestrateDirecting(
-      { script: 'x' },
+      { script: 'x', references: [{ who: '御姐', image: 'test-fixture/person-reference.png', width: 640, height: 480 }] },
       baseDeps({
         beatDirectorRunner: async () =>
           JSON.stringify({ beats: [dBeatRef('B01')] }),
@@ -163,13 +175,67 @@ describe('orchestrateDirecting（spec §3/§7/§8）', () => {
     expect(r.ok).toBe(true)
     const text = r.storyboard.beats[0].shots[0].prompt?.text ?? ''
     expect(text).toContain('subject_definitions:')
-    expect(text).toContain('<Subject 1> is 御姐 from <Picture 1>')
+    expect(text).toContain('<Subject 1> is <Picture 1> depicting 御姐: tall. Preserve the visible appearance exactly as shown in <Picture 1>.')
+    const retention = text.split('retention_analysis: ')[1]?.split('detailed_description:')[0] ?? ''
+    const detailed = text.split('detailed_description: ')[1]?.split('overall_soundscape:')[0] ?? ''
+    expect(retention).not.toContain('<Picture 1>') // Picture is a source in subject_definitions, not a frame/composition anchor
+    expect(detailed).not.toContain('<Picture 1>')
     expect(text).toContain('tall') // appearance_lock 注入主体描述
+    expect(r.storyboard.beats[0].shots[0].reference_plan[0].target).toBe('S1')
+  })
+
+  it('D3: caller video/audio references are compiled, and missing role bindings remain critical', async () => {
+    const withMedia = await orchestrateDirecting(
+      { script: 'x', references: [
+        { who: '御姐', image: 'test-fixture/person-reference.png', width: 640, height: 480 },
+        { kind: 'video', label: 'street-clip', path: 'test-fixture/street-reference.mp4', duration_seconds: 4 },
+        { kind: 'audio', label: 'city-bed', path: 'test-fixture/city-reference.wav', duration_seconds: 10 },
+      ] },
+      baseDeps({ beatDirectorRunner: async () => JSON.stringify({ beats: [
+        { ...dBeatRef('B01'), shots: [{ ...dBeatRef('B01').shots[0], reference_plan: [
+          { role: 'identity_subject', target: 'S1', h3_label: 'Subject 1' },
+          { role: 'motion_video', target: 'street-clip', h3_label: 'Video 1' },
+          { role: 'audio_reference', target: 'city-bed', h3_label: 'Audio 1' },
+        ] }] },
+      ] }) }),
+    )
+    expect(withMedia.ok).toBe(true)
+    expect(withMedia.storyboard.beats[0].shots[0].prompt?.text).toContain('<Video 1> is the whole-video structure, editing, or continuation reference for street-clip')
+    expect(withMedia.storyboard.beats[0].shots[0].prompt?.text).toContain('<Audio 1> is the explicit source audio/signal reference only for city-bed')
+
+    const missing = await orchestrateDirecting({ script: 'x', stage: 'ref2va' }, baseDeps({
+      beatDirectorRunner: async () => JSON.stringify({ beats: [dBeatRef('B01')] }),
+    }))
+    expect(missing.ok).toBe(false)
+    expect(missing.gates.some((gate) => gate.rule === 'G-reference-binding' && gate.severity === 'critical')).toBe(true)
+    expect(missing.advisories.some((advisory) => advisory.startsWith('reference_unbound:'))).toBe(true)
+  })
+
+  it('text-only T2VA defaults to no references even when S2 proposes Ref2VA bindings', async () => {
+    const routedAsRef2va = JSON.parse(BEAT_DIRECTOR_OUT) as { beats: Array<{ shots: Array<Record<string, unknown>> }> }
+    routedAsRef2va.beats[0]!.shots[0]!.stage = 'ref2va'
+    routedAsRef2va.beats[0]!.shots[0]!.reference_plan = [
+      { role: 'identity_subject', target: 'S1', h3_label: 'Subject 1' },
+    ]
+
+    const result = await orchestrateDirecting(
+      { script: 'x' },
+      baseDeps({ beatDirectorRunner: async () => JSON.stringify(routedAsRef2va) }),
+    )
+
+    const shot = result.storyboard.beats[0]!.shots[0]!
+    expect(shot.stage).toBe('t2va')
+    expect(shot.reference_plan).toEqual([])
+    expect(shot.route_reason).toContain('Text-to-video requested')
+    expect(result.gates.some((gate) => gate.rule === 'G-reference-binding')).toBe(false)
+    expect(result.gates.some((gate) => gate.rule === 'ref2va:missing_picture_references')).toBe(false)
+    expect(result.advisories).toContain('s2_reference_plan_cleared_for_t2va:1')
+    expect(result.ok).toBe(true)
   })
 
   it('R8/R9（spec §4 meta + §5 道具三态）：S2 meta/props 合并进 DirectingIR', async () => {
     const r = await orchestrateDirecting(
-      { script: 'x' },
+      { script: 'x', references: [{ who: '御姐', image: 'test-fixture/person-reference.png', width: 640, height: 480 }] },
       baseDeps({
         beatDirectorRunner: async () =>
           JSON.stringify({
@@ -196,7 +262,7 @@ describe('orchestrateDirecting（spec §3/§7/§8）', () => {
 })
 
 describe('P2-4/P2-5（对抗审查修复）：resume 对账 / 词边界 / 取消穿透', () => {
-  it('P2-4b：resume 换剧本 → resume_script_mismatch advisory，S1/S2 跳过、逐字对账不误烧修复', async () => {
+  it('P2-4b：resume 换剧本 → resume_script_mismatch critical 阻断，S1/S2 不重跑', async () => {
     const pending = await orchestrateDirecting({ script: '原始剧本文本。', awaitUserApproval: true }, baseDeps())
     const r = await orchestrateDirecting(
       { script: '被偷换的新剧本文本。', resumeStoryboard: pending.storyboard },
@@ -205,8 +271,8 @@ describe('P2-4/P2-5（对抗审查修复）：resume 对账 / 词边界 / 取消
         beatDirectorRunner: async () => { throw new Error('S2 不应重跑') },
       }),
     )
-    expect(r.ok).toBe(true)
-    expect(r.advisories.some((a) => a.startsWith('resume_script_mismatch'))).toBe(true)
+    expect(r.ok).toBe(false)
+    expect(r.gates.some((g) => g.rule === 'resume_script_mismatch' && g.severity === 'critical')).toBe(true)
     expect(r.status).toBe('completed')
   })
 
@@ -347,6 +413,123 @@ describe('A 路对抗审查回归：P0×2 / P1×5 / P2 投影', () => {
   it('P2#2：envelope auditor 投影标注来源镜', async () => {
     const r = await orchestrateDirecting({ script: 'x' }, baseDeps())
     expect((r.auditor as { shot_id?: string } | undefined)?.shot_id).toBe('B01-S1')
+  })
+
+  // ── 2026-11-26 真实出稿缺陷回归（A/B #44 #46）────────────────────────────
+  // 实测事故：h3 返回 ok=true / audit.passed=true，同时 audit.gates 里有 25 条 critical
+  // 全都没清。根因是 ok 只看 loopExhausted（烧满 2 轮），而本轮修复调用全部抛错、
+  // shotRounds 停在 1，于是永不耗尽 → 谎报通过。以下三条锁死判定语义。
+  it('#44a：修复调用抛错 + 终局仍有 critical → ok=false（旧实现谎报 ok=true）', async () => {
+    let repairs = 0
+    const r = await orchestrateDirecting(
+      { script: 'x' },
+      baseDeps({
+        // 结构性违规：S1 的 purpose_tag 非法且**不是可归一化别名**（orient 已别名→establish，
+        // 故用一个未知值），修复器无论怎么修都修不掉
+        beatDirectorRunner: async () =>
+          JSON.stringify({
+            beats: [{ ...BEATS[0], shots: [{ ...BEATS[0].shots[0], purpose_tag: 'totally_bogus' }] }],
+          }),
+        repairerRunner: async () => {
+          repairs++
+          throw new Error('SubagentV2Runner 子代理未完成：stopReason=error')
+        },
+      }),
+    )
+    expect(repairs).toBe(1) // 第一次抛错即断链，不空转
+    expect(r.advisories.some((a) => a.startsWith('repair_failed'))).toBe(true)
+    expect(r.storyboard).toBeTruthy() // 产物仍是有效 JSON（不丢稿）
+    expect(r.gates.some((g) => g.severity === 'critical')).toBe(true)
+    expect(r.ok).toBe(false) // ← 核心：有 critical 未清就是没通过
+  })
+
+  it('#44b：无 critical 且烧过预算 → ok=true（不因 corrections>0 误判失败）', async () => {
+    const r = await orchestrateDirecting(
+      { script: 'x' },
+      baseDeps({
+        auditorRunner: async () => JSON.stringify({ verdict: 'needs_revision', findings: [{ severity: 'important', dimension: 'd', problem: 'p', requiredFix: 'f' }] }),
+      }),
+    )
+    expect(r.corrections).toBeGreaterThan(0)
+    expect(r.gates.some((g) => g.severity === 'critical')).toBe(false)
+    expect(r.ok).toBe(true)
+  })
+
+  it('#46：S2 吐对象形态 camera → 归一化为字符串，门能看见真实运动语汇', async () => {
+    const r = await orchestrateDirecting(
+      { script: 'x' },
+      baseDeps({
+        beatDirectorRunner: async () =>
+          JSON.stringify({
+            beats: [{
+              ...BEATS[0],
+              shots: [{
+                ...BEATS[0].shots[0],
+                camera: { framing: '中近景', angle: '平视', lens: '长焦', movement: '极缓推近' },
+              }],
+            }],
+          }),
+        // S3 成文只补文本字段、不重写 camera——否则测到的是 writer 的值而非归一化结果
+        shotWriterRunner: async () =>
+          JSON.stringify({
+            shots: [{ what: 'wide shot', who: null, duration: 5, action: '', micro: '', carry: '', ambient: 'city hum' }],
+          }),
+      }),
+    )
+    const camera = r.storyboard.beats[0].shots[0].camera
+    expect(typeof camera).toBe('string')
+    expect(camera).toContain('极缓推近') // 真实内容未被 "[object Object]" 吃掉
+    expect(r.advisories.some((a) => a.startsWith('s2_field_coerced'))).toBe(true)
+    // 门语义不变：归一化后含运动语汇 → 不报 G-cameramotion
+    expect(r.gates.some((g) => g.rule === 'G-cameramotion')).toBe(false)
+  })
+
+  it('repairs an overlong mixed T2VA shot by changing its purpose tag, not the audit range', async () => {
+    let repairs = 0
+    const mixedShot = JSON.parse(BEAT_DIRECTOR_OUT) as { beats: Array<{ shots: Array<Record<string, unknown>> }> }
+    mixedShot.beats[0]!.shots[0]!.purpose_tag = 'mixed'
+
+    const result = await orchestrateDirecting(
+      { script: 'x' },
+      baseDeps({
+        beatDirectorRunner: async () => JSON.stringify(mixedShot),
+        repairerRunner: async () => {
+          repairs++
+          return JSON.stringify({ purpose_tag: 'establish' })
+        },
+      }),
+    )
+
+    const shot = result.storyboard.beats[0]!.shots[0]!
+    expect(repairs).toBe(1)
+    expect(shot.purpose_tag).toBe('establish')
+    expect(shot.duration_seconds).toBe(4)
+    expect(result.gates.some((gate) => gate.rule === 'G-schema' && gate.detail.includes('duration'))).toBe(false)
+    expect(result.ok).toBe(true)
+  })
+
+  it('keeps the duration gate critical when the corrected purpose tag still has an incompatible range', async () => {
+    let repairs = 0
+    const mixedShot = JSON.parse(BEAT_DIRECTOR_OUT) as { beats: Array<{ shots: Array<Record<string, unknown>> }> }
+    mixedShot.beats[0]!.shots[0]!.purpose_tag = 'mixed'
+
+    const result = await orchestrateDirecting(
+      { script: 'x' },
+      baseDeps({
+        beatDirectorRunner: async () => JSON.stringify(mixedShot),
+        repairerRunner: async () => {
+          repairs++
+          return JSON.stringify({ purpose_tag: 'action' })
+        },
+      }),
+    )
+
+    const shot = result.storyboard.beats[0]!.shots[0]!
+    expect(repairs).toBe(2)
+    expect(shot.purpose_tag).toBe('action')
+    expect(shot.duration_seconds).toBe(4)
+    expect(result.gates.some((gate) => gate.rule === 'G-schema' && gate.severity === 'critical' && gate.detail.includes('duration'))).toBe(true)
+    expect(result.ok).toBe(false)
   })
 })
 

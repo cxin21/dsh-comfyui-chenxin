@@ -10,9 +10,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { listStylePresets } from '../../../src/pe-framework/styles/registry.js';
-import { MINOR_MARKERS } from '../../../src/pe-framework/safety/boundaries.js';
-import { LIGHTING_BAN } from '../../../src/pe-framework/dialect/anima.js';
+import { listStylePresets } from '../../../src/kernel/styles/registry.js';
+import { MINOR_MARKERS } from '../../../src/kernel/safety/boundaries.js';
+import { LIGHTING_BAN } from '../../../src/packs/anima/dialect/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const presetDir = resolve(here, '../../../assets/style-presets');

@@ -1,8 +1,8 @@
 // tests/pe-framework/resources/resolve.test.ts
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { join, sep } from 'node:path';
-import { setPresetRoot, resolveKnowledgePath } from '../../../src/pe-framework/resources/resolve.js';
-import { catalogPath, setCatalogPath, closeCatalog } from '../../../src/pe-framework/dialect/anima-catalog.js';
+import { setPresetRoot, resolveKnowledgePath } from '../../../src/kernel/resources/resolve.js';
+import { catalogPath, setCatalogPath, closeCatalog } from '../../../src/packs/anima/knowledge/catalog.js';
 
 describe('resolveKnowledgePath', () => {
   beforeEach(() => setPresetRoot('C:/fake-preset'));

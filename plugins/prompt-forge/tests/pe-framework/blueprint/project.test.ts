@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import {
-  projectToH3,
-  projectToAnima,
-
-  lastProjectAdvisories,
-  preflightRepair,
-  BlueprintHardNegativeError,
-} from '../../../src/pe-framework/blueprint/project.js';
-import { applyStyle } from '../../../src/pe-framework/enrichment/style.js';
-import type { BlueprintV1 } from '../../../src/pe-framework/blueprint/schema.js';
+import { projectToH3, preflightRepairH3 } from '../../../src/packs/h3/pipeline/project.js';
+import { projectToAnima, preflightRepairAnima } from '../../../src/packs/anima/pipeline/project.js';
+import { lastProjectAdvisories, BlueprintHardNegativeError } from '../../../src/kernel/store/blueprint-advisories.js';
+import { applyStyle } from '../../../src/kernel/enrichment/style.js';
+import type { BlueprintV1 } from '../../../src/kernel/store/blueprint-schema.js';
 // 副作用注册 h3 方言包（getDialectPackage 供 preflightRepair 约束）
-import '../../../src/pe-framework/dialect/h3.js';
+import '../../../src/packs/h3/dialect/index.js';
 
 // 计划 fixture（含 hard 负向 → 供 throw 用例）
 const h3Bp: BlueprintV1 = {
@@ -259,7 +254,7 @@ describe('projectToAnima', () => {
 
 describe('preflightRepair', () => {
   it('clamps out-of-range duration to nearest legal value and records repair', () => {
-    const { bp: r, repairs } = preflightRepair({
+    const { bp: r, repairs } = preflightRepairH3({
       ...fightBp,
       media_layer: { video: { ...fightBp.media_layer.video!, total_duration_seconds: 3 } },
     });
@@ -267,7 +262,7 @@ describe('preflightRepair', () => {
     expect(repairs.some((x) => x.startsWith('duration_3→4'))).toBe(true);
   });
   it('records shots-overflow suggestion when shots exceed max_shots', () => {
-    const { repairs } = preflightRepair({
+    const { repairs } = preflightRepairH3({
       ...fightBp,
       media_layer: {
         video: { ...fightBp.media_layer.video!, total_duration_seconds: 5, shots: fightBp.media_layer.video!.shots },
@@ -290,7 +285,7 @@ describe('preflightRepair', () => {
       },
       media_layer: { image: {} },
     };
-    const { bp: r, repairs } = preflightRepair(bp);
+    const { bp: r, repairs } = preflightRepairAnima(bp);
     expect(repairs).toContain('negative_invalid_dropped:3');
     expect(r.core.negative).toEqual([{ target: '现代元素', severity: 'soft' }]);
   });
@@ -301,7 +296,7 @@ describe('preflightRepair', () => {
       core: { concept: 'x', negative: [{ target: '现代元素', severity: 'soft' }] },
       media_layer: { image: {} },
     };
-    const { bp: r, repairs } = preflightRepair(bp);
+    const { bp: r, repairs } = preflightRepairAnima(bp);
     expect(repairs).toEqual([]);
     expect(r).toBe(bp); // 未修复时原样返回（零克隆，既有语义）
   });

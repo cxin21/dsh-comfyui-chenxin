@@ -4,9 +4,9 @@ import { listScenarios, getScenarioById, resolveMinimaxScenarioExpand } from '..
 import { countChars } from '../utils/length.js';
 import { complete } from '../llm/complete.js';
 import { resolveRoute, type ExecLike } from '../llm/route.js';
-import { sceneOutputContract } from '../pe-framework/schema/scenes.js';
-import { continueUntilComplete } from '../pe-framework/continue/engine.js';
-import { inferModelFamily, getCapabilities, applyCapabilities } from '../pe-framework/model-capabilities/index.js';
+import { sceneOutputContract } from '../packs/h3/dialect/scenes.js';
+import { continueUntilComplete } from '../kernel/continue/engine.js';
+import { inferModelFamily, getCapabilities, applyCapabilities } from '../kernel/model-capabilities/index.js';
 import type { Config } from '../plugin/config.js';
 import type { Context } from '@deepseek-ai/cordis';
 

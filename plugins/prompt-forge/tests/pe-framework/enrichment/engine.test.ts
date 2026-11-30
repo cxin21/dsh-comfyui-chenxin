@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enrichBlueprint } from '../../../src/pe-framework/enrichment/engine.js';
+import { enrichBlueprint } from '../../../src/kernel/enrichment/engine.js';
 import { textStream, errorStream, stubCtx } from '../../plugin/helpers.js';
 
 const ctx = {

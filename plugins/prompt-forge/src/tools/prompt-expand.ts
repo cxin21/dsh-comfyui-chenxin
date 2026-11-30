@@ -3,8 +3,8 @@ import { resolveExpand } from '../resolver/index.js';
 import { findProfileById } from '../resolver/profiles/index.js';
 import { complete } from '../llm/complete.js';
 import { resolveRoute, type ExecLike } from '../llm/route.js';
-import { inferModelFamily, getCapabilities, applyCapabilities } from '../pe-framework/model-capabilities/index.js';
-import { sanitizeModelSpecific } from '../pe-framework/sanitize/model-specific.js';
+import { inferModelFamily, getCapabilities, applyCapabilities } from '../kernel/model-capabilities/index.js';
+import { sanitizeModelSpecific } from '../kernel/sanitize/model-specific.js';
 import type { Config } from '../plugin/config.js';
 import type { Context } from '@deepseek-ai/cordis';
 

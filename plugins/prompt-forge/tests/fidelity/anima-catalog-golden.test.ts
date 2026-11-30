@@ -1,7 +1,7 @@
 import { describe, expect, it, afterAll, beforeAll } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readGolden } from './harness.js';
-import { searchCatalog, closeCatalog, setVectorSearch } from '../../src/pe-framework/dialect/anima-catalog.js';
+import { searchCatalog, closeCatalog, setVectorSearch } from '../../src/packs/anima/knowledge/catalog.js';
 
 // golden 是四级确定性级联的保真记录（record_set 相等 + sha256 自洽）——semantic 增强层
 // 必须钉死禁用，否则真实向量库在 miss tag 上追加 semantic 命中将破坏 golden 基线

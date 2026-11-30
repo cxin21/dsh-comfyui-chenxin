@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyStyle } from '../../../src/pe-framework/styles/apply.js';
-import type { BlueprintV1 } from '../../../src/pe-framework/blueprint/schema.js';
+import { applyStyle } from '../../../src/kernel/styles/apply.js';
+import type { BlueprintV1 } from '../../../src/kernel/store/blueprint-schema.js';
 
 const bp: BlueprintV1 = {
   schema_version: 1,

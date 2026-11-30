@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAuditReport, isFatal, serializeReport } from '../../src/pe-framework/audit/index.js';
+import { buildAuditReport, isFatal, serializeReport } from '../../src/kernel/audit/index.js';
 
 describe('audit report', () => {
   it('passed=true when no critical gates', () => {

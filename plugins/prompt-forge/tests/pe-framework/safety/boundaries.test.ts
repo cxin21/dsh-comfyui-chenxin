@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkBoundaries } from '../../../src/pe-framework/safety/boundaries.js';
+import { checkBoundaries } from '../../../src/kernel/safety/boundaries.js';
 
 describe('hard boundaries (spec §5.4)', () => {
   it('minor × sensitive/explicit is rejected', () => {

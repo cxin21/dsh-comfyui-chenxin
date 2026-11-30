@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectSpeakerIds, buildDialogue, type DialogueShot } from '../../../src/pe-framework/dialect/h3.js'
+import { collectSpeakerIds, buildDialogue, type DialogueShot } from '../../../src/packs/h3/dialect/index.js'
 
 function shot(partial: Partial<DialogueShot> & { dialogue: DialogueShot['dialogue'] }): DialogueShot {
   return { what: 'She stands in the rain.', ...partial } as DialogueShot
@@ -54,5 +54,17 @@ describe('dialect 对白契约发射（D-U7）', () => {
   it('无 dialogue 的 shot 发射空串（不变）', () => {
     const s = shot({ dialogue: undefined as never })
     expect(buildDialogue(s, 'S1')).toBe('')
+  })
+
+  // 2026-11-26 真实出稿缺陷 A/B #45：{text:""} 是 truthy 对象，旧实现只判 `!raw`
+  // → 发射 `S1（女孩） (S1) says: <d>[English] </d>`，一条没有任何台词的「说话」指令。
+  it('空文本 dialogue 不得发射标签（{text:""} / 纯空白 / "" 三种形态）', () => {
+    expect(buildDialogue(shot({ dialogue: { text: '', language: 'English' }, who: 'S1' }), 'S1')).toBe('')
+    expect(buildDialogue(shot({ dialogue: { text: '   \n\t ', language: 'English' }, who: 'S1' }), 'S1')).toBe('')
+    expect(buildDialogue(shot({ dialogue: '' as never, who: 'S1' }), 'S1')).toBe('')
+    // 有实际文本时行为不变
+    expect(buildDialogue(shot({ dialogue: { text: '嗯', language: 'Chinese' }, who: 'S1' }), 'S1')).toBe(
+      ' S1 (S1) says: <d>[Chinese] 嗯</d>',
+    )
   })
 })

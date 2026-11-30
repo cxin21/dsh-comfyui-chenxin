@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sceneToShots, SCENE_MAPPINGS } from '../../src/pe-framework/schema/scenes.js';
+import { sceneToShots, SCENE_MAPPINGS } from '../../src/packs/h3/dialect/scenes.js';
 
 describe('scene → H3 shots mapping (scenes.ts)', () => {
   it('full_reference maps subject/scene content into a shot with duration', () => {

@@ -1,6 +1,9 @@
+import '../../../src/packs/anima/agents/author/spec.js';
+import '../../../src/packs/h3/agents/author/spec.js';
 import { describe, expect, it } from 'vitest';
-import { createSubagentIntentProvider } from '../../../src/pe-framework/intent/subagent-provider.js';
-import { ANIMA_SEMANTIC_PERSONA, ANIMA_SEMANTIC_SCHEMA } from '../../../src/pe-framework/intent/subagent-provider.js';
+import { createSubagentIntentProvider } from '../../../src/kernel/llm/subagent-provider.js';
+import { ANIMA_SEMANTIC_PERSONA, ANIMA_SEMANTIC_SCHEMA } from '../../../src/packs/anima/agents/author/personas.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 const SEMANTIC_JSON = JSON.stringify({
   schema_version: 1,
@@ -55,7 +58,8 @@ describe('subagentIntent compositing mode (spec §3/§2.1)', () => {
     const captured: { prompt?: string; label?: string } = {};
     const provider = createSubagentIntentProvider(mockOwnerCtx(SEMANTIC_JSON, captured) as never);
     const draft = await provider(REQ, undefined);
-    expect(draft.semantic?.core.concept).toContain('rooftop');
+    const semantic = draft.semantic as SemanticBlueprint;
+    expect(semantic.core.concept).toContain('rooftop');
     expect(captured.prompt).toContain('<task_persona>');
     expect(captured.prompt).toContain('<user_intent>');
     expect(captured.prompt).toContain('<rules>');

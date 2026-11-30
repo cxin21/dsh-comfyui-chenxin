@@ -5,11 +5,11 @@
  *    （unresolved ⊆ NL∪dropped 断言随检索层废除——A1）
  */
 import { describe, expect, it } from 'vitest';
-import { orchestrateCompositing } from '../../src/pe-framework/compositing/orchestrate.js';
-import { deterministicCompose } from '../../src/pe-framework/compositing/compose.js';
-import { detectTagForm } from '../../src/pe-framework/blueprint/semantic-schema.js';
-import type { SemanticBlueprint } from '../../src/pe-framework/blueprint/semantic-schema.js';
-import type { WriterOutput } from '../../src/pe-framework/compositing/writer.js';
+import { orchestrateCompositing } from '../../src/packs/anima/pipeline/index.js';
+import { deterministicCompose } from '../../src/packs/anima/pipeline/fallback.js';
+import { detectTagForm } from '../../src/kernel/store/blueprint-semantic-schema.js';
+import type { SemanticBlueprint } from '../../src/kernel/store/blueprint-semantic-schema.js';
+import type { WriterOutput } from '../../src/packs/anima/agents/writer/index.js';
 
 const SEARCH = (q: string) => [{ prompt_form: q, match_type: 'canonical', usage_count: 1000 }];
 

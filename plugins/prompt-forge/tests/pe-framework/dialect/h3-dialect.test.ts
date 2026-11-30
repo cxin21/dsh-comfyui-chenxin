@@ -5,7 +5,7 @@
  * 背景：此前汉字判定在前，混合日文「雨の夜の江南园林」被误判为中文 → enrich outputLang 误锁 zh。
  */
 import { describe, expect, it } from 'vitest';
-import { detectLanguage } from '../../../src/pe-framework/dialect/h3.js';
+import { detectLanguage } from '../../../src/packs/h3/dialect/index.js';
 
 describe('detectLanguage 假名优先（Round7 T3）', () => {
   it('混合日文（汉字+假名：雨の夜の江南园林）→ 日本語（假名优先于汉字判定）', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { validateBlueprint, type BlueprintV1 } from '../../../src/pe-framework/blueprint/schema.js';
-import { analyzeBlueprintIncremental } from '../../../src/pe-framework/blueprint/analyzer.js';
+import { validateBlueprint, type BlueprintV1 } from '../../../src/kernel/store/blueprint-schema.js';
+import { analyzeBlueprintIncremental } from '../../../src/kernel/store/blueprint-analyzer.js';
 import { textStream, stubCtx } from '../../plugin/helpers.js';
 
 describe('blueprint rating (spec §5.1)', () => {

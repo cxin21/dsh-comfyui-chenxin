@@ -6,7 +6,7 @@ import {
   STAGES,
   DURATION_RANGES,
   type DirectingIr,
-} from '../../../src/pe-framework/directing/ir-schema.js'
+} from '../../../src/packs/h3/dialect/ir-schema.js'
 
 /** GOOD fixture：2 Beat × 4 shot，覆盖官方 5 stages 与 6 purpose_tag（spec §4 契约） */
 export function buildGoodIr(): DirectingIr {

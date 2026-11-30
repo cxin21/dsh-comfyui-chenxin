@@ -8,11 +8,11 @@ import {
   registerDialect,
   __resetDialectsForTests,
   type DialectContract,
-} from '../../../src/pe-framework/dialect/registry.js';
-import { runStage } from '../../../src/pe-framework/pipeline/runStage.js';
-import type { PipelineInput } from '../../../src/pe-framework/pipeline/types.js';
-import type { CriticProvider, CriticFinding } from '../../../src/pe-framework/eval/critic.js';
-import type { EvidenceDeps } from '../../../src/pe-framework/eval/evidence.js';
+} from '../../../src/kernel/dialect/registry.js';
+import { runStage } from '../../../src/kernel/stage/run-stage.js';
+import type { PipelineInput } from '../../../src/kernel/stage/types.js';
+import type { CriticProvider, CriticFinding } from '../../../src/kernel/eval/critic.js';
+import type { EvidenceDeps } from '../../../src/kernel/eval/evidence.js';
 
 const RUBRIC = {
   dimensions: [{ id: 'd1', weight: 1, instruction: '按维度 d1 评审' }],
@@ -550,35 +550,39 @@ describe('Round7 T4：revision 复审不消费 ruleGates（gate 语义只在首�
 });
 
 describe('judge-assembly 生产装配（不打真连，只验适配器形状）', () => {
-  it('createProductionEvidenceDeps：catalog/tokenizer/aesthetics 适配器产出桥层可摘要的形状', async () => {
-    const { createProductionEvidenceDeps } = await import('../../../src/pe-framework/pipeline/judge-assembly.js');
-    const deps = createProductionEvidenceDeps('anima');
+  it('createProductionEvidenceDeps：按 anima 的 evidenceSpec 装配 catalog/aesthetics 适配器', async () => {
+    const { createProductionEvidenceDeps } = await import('../../../src/kernel/eval/judge-assembly.js');
+    const { animaEvidenceSpec } = await import('../../../src/packs/anima/evidence.js');
+    const deps = createProductionEvidenceDeps(animaEvidenceSpec());
     expect(typeof deps.catalog).toBe('function');
-    expect(typeof deps.tokenizer).toBe('function');
     expect(typeof deps.aesthetics).toBe('function');
+    // 依据：anima rubric evidenceTools = ['catalog','aesthetics']（§5.3 权威声明）
+    // tokenizer 是 h3 的 H3 分词器，anima 不声明也不装配（旧版本无条件装配属于越权供给）
+    expect(deps.tokenizer).toBeUndefined();
     const hit = await deps.catalog!('1girl');
     const h = (hit as Array<Record<string, unknown>>)[0];
     expect(h).toHaveProperty('tag');
     expect(h).toHaveProperty('kind');
     expect(h).toHaveProperty('count');
-    const tok = await deps.tokenizer!('a girl in a garden');
-    expect(typeof (tok as { tokens: unknown }).tokens).toBe('number');
     const aes = await deps.aesthetics!('a beautiful cinematic girl');
     expect(aes).toBeDefined();
   });
 
   it('createProductionCriticProvider：缺 agent 的 ownerCtx → provider 抛错（管线层转 skipped）', async () => {
-    const { createProductionCriticProvider } = await import('../../../src/pe-framework/pipeline/judge-assembly.js');
+    const { createProductionCriticProvider } = await import('../../../src/kernel/eval/judge-assembly.js');
     const provider = createProductionCriticProvider({});
     await expect(provider({ persona: 'p', schema: 's', user: 'u' })).rejects.toThrow();
   });
 
-  it('Round7 T6：target=h3 → catalog 键不进 deps（fail-fast 分流；h3 未声明 catalog 工具）', async () => {
-    const { createProductionEvidenceDeps } = await import('../../../src/pe-framework/pipeline/judge-assembly.js');
-    const deps = createProductionEvidenceDeps('h3');
-    expect(deps.catalog).toBeUndefined(); // bridge.list 自然不含 catalog
+  it('Round7 T6：h3 的 evidenceSpec → catalog 键不进 deps（h3 未声明 catalog 工具）', async () => {
+    const { createProductionEvidenceDeps } = await import('../../../src/kernel/eval/judge-assembly.js');
+    const { h3EvidenceSpec } = await import('../../../src/packs/h3/evidence.js');
+    const deps = createProductionEvidenceDeps(h3EvidenceSpec());
+    expect(deps.catalog).toBeUndefined(); // 依据 h3 rubric evidenceTools = ['tokenizer','aesthetics']
     // tokenizer/aesthetics 不受分流影响
     expect(typeof deps.tokenizer).toBe('function');
     expect(typeof deps.aesthetics).toBe('function');
+    const tok = await deps.tokenizer!('a girl in a garden');
+    expect(typeof (tok as { tokens: unknown }).tokens).toBe('number');
   });
 });

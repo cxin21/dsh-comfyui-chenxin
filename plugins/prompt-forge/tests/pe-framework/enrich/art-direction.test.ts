@@ -13,7 +13,7 @@ import {
   isKnownCardId,
   buildArtDirectionMenu,
   type ArtDirectionCard,
-} from '../../../src/pe-framework/enrich/art-direction.js';
+} from '../../../src/kernel/enrich/art-direction.js';
 
 const GROUPS: Array<{ field: keyof typeof ALL_ART_DIRECTION; cards: readonly ArtDirectionCard[]; count: number }> = [
   { field: 'perspective', cards: PERSPECTIVE_CARDS, count: 8 },

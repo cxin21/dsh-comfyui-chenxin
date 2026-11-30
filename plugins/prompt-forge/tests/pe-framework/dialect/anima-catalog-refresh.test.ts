@@ -9,7 +9,7 @@ import {
   classifyTag,
   lastManifestCheck,
   _testOnlyState,
-} from '../../../src/pe-framework/dialect/anima-catalog.js';
+} from '../../../src/packs/anima/knowledge/catalog.js';
 
 /**
  * G4 catalog handle refresh（Task 1）：

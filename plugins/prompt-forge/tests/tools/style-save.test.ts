@@ -11,9 +11,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { registerStyleSaveTool } from '../../src/tools/style-save.js';
 import { runTool } from '../plugin/helpers.js';
-import { setPresetRoot } from '../../src/pe-framework/resources/resolve.js';
-import { getStylePreset, listStylePresets, stylePresetCount } from '../../src/pe-framework/styles/registry.js';
-import { validateStylePreset } from '../../src/pe-framework/styles/schema.js';
+import { setPresetRoot } from '../../src/kernel/resources/resolve.js';
+import { getStylePreset, listStylePresets, stylePresetCount } from '../../src/kernel/styles/registry.js';
+import { validateStylePreset } from '../../src/kernel/styles/schema.js';
 
 const VALID_PRESET = {
   id: 'test_save_alpha',
@@ -104,6 +104,24 @@ describe('style_save (M3 T2, spec §13)', () => {
     expect(out.id).toBe(VALID_PRESET.id);
     expect(out.path).toContain('style-presets');
     expect(out.presetCount).toBe(stylePresetCount() + 1);
+  });
+  it('single-target pending pack is rejected before overlay write', async () => {
+    const pending = { ...VALID_PRESET, id: 'test_sd_pending', applies_to: ['sd'] };
+    await expect(runTool({} as never, def(), { preset: pending })).rejects.toThrow(/applies_to.*未装配或未就绪/);
+    expect(existsSync(join(root, 'assets', 'packs', 'sd', 'styles', `${pending.id}.json`))).toBe(false);
+  });
+  it('single-target preset writes to that pack overlay; multi-target remains shared', async () => {
+    const single = { ...VALID_PRESET, id: 'test_anima_overlay', applies_to: ['anima'] };
+    const out = JSON.parse(String(await runTool({} as never, def(), { preset: single })));
+    const packFile = join(root, 'assets', 'packs', 'anima', 'styles', `${single.id}.json`);
+    expect(existsSync(packFile)).toBe(true);
+    expect(readFileSync(packFile, 'utf8')).toContain('test_anima_overlay');
+    expect(out.path).toBe(`assets/packs/anima/styles/${single.id}.json`);
+
+    const shared = { ...VALID_PRESET, id: 'test_shared_overlay' };
+    const sharedOut = JSON.parse(String(await runTool({} as never, def(), { preset: shared })));
+    expect(existsSync(join(dir, `${shared.id}.json`))).toBe(true);
+    expect(sharedOut.path).toContain('plugins/prompt-forge/assets/style-presets');
   });
   it('registry cache semantics pinned: written preset NOT visible until restart, advisory disclosed', async () => {
     const before = listStylePresets().length; // 先行触发缓存填充（夹具态）

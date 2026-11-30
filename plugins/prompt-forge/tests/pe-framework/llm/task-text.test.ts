@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTaskText } from '../../../src/pe-framework/llm/task-text.js';
+import { buildTaskText } from '../../../src/kernel/llm/task-text.js';
 
 describe('buildTaskText (spec §2.1)', () => {
   it('分区标签包裹 + 末块恒为 output_contract', () => {

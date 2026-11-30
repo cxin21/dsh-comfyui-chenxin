@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { DialectRubric } from '../../../src/pe-framework/eval/rubrics/contract.js';
-import { getDialect, registerDialect, __resetDialectsForTests } from '../../../src/pe-framework/dialect/registry.js';
-import { registerAnimaDialect } from '../../../src/pe-framework/dialect/anima.js';
-import { registerH3Dialect } from '../../../src/pe-framework/dialect/h3.js';
+import type { DialectRubric } from '../../../src/kernel/eval/rubric-contract.js';
+import { getDialect, registerDialect, __resetDialectsForTests } from '../../../src/kernel/dialect/registry.js';
+import { registerAnimaDialect } from '../../../src/packs/anima/dialect/index.js';
+import { registerH3Dialect } from '../../../src/packs/h3/dialect/index.js';
 
 describe('DialectRubric contract', () => {
   beforeEach(() => {

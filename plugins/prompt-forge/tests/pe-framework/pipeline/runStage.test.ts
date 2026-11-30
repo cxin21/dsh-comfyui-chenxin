@@ -3,9 +3,9 @@ import {
   registerDialect,
   __resetDialectsForTests,
   type DialectContract,
-} from '../../../src/pe-framework/dialect/registry.js';
-import { runStage } from '../../../src/pe-framework/pipeline/runStage.js';
-import { assembleEnvelope } from '../../../src/pe-framework/render/envelope.js';
+} from '../../../src/kernel/dialect/registry.js';
+import { runStage } from '../../../src/kernel/stage/run-stage.js';
+import { assembleEnvelope } from '../../../src/kernel/envelope/index.js';
 
 const fakeDialect: DialectContract = {
   id: 'anima',
@@ -29,6 +29,13 @@ describe('runStage', () => {
     expect(r.result).toEqual({ positive: 'p', negative: 'n' });
     expect(r.targetSlotHint).toBe('t2i.prompt');
     expect(r.trace?.stages.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('explicit dialect is used without global registration', () => {
+    const r = runStage({ target: 'unregistered-pack' } as any, fakeDialect);
+    expect(r.ok).toBe(true);
+    expect(r.result).toEqual({ positive: 'p', negative: 'n' });
+    expect(r.targetSlotHint).toBe('t2i.prompt');
   });
 
   it('unregistered target → failed StageResult with dialect_not_available gate (no throw)', () => {

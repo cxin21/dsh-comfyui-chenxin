@@ -16,8 +16,8 @@ import {
   setFeedbackDbPath,
   migrateLegacyFeedbackDb,
 } from '../../src/tools/prompt-feedback.js';
-import { recordGeneration, pruneGenerations, getGeneration } from '../../src/pe-framework/feedback/store.js';
-import type { GenerationRow } from '../../src/pe-framework/feedback/store.js';
+import { recordGeneration, pruneGenerations, getGeneration } from '../../src/kernel/store/feedback-store.js';
+import type { GenerationRow } from '../../src/kernel/store/feedback-store.js';
 
 let dirs: string[] = [];
 function makeDir(prefix: string): string {
@@ -235,6 +235,9 @@ describe('prompt_feedback tool (spec §3.3)', () => {
       tools: {
         register(def: any) {
           registered.push({ name: def.name });
+          return () => {};
+        },
+        guard(_fn: unknown) {
           return () => {};
         },
       },

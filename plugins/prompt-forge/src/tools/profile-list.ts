@@ -6,9 +6,10 @@ import {
   validateImportPayload,
   recastImportedProfile,
   type OverridesApi,
-} from '../pe-framework/profiles/storage-v2.js';
+} from '../kernel/profiles/storage-v2.js';
 import type { Config } from '../plugin/config.js';
 import type { Context } from '@deepseek-ai/cordis';
+import { listPacks } from '../plugin/registry.js';
 
 export interface ProfileScope {
   get(): Record<string, string>;
@@ -16,14 +17,26 @@ export interface ProfileScope {
   replace(section: object): Promise<void>;
 }
 
-export type ProfileTarget = 'anima' | 'h3' | 'sd' | 'danbooru' | 'mj' | 'generic';
+export type ProfileTarget = string;
+
+type ProfileTargetPack = {
+  readonly id: string;
+  readonly status: 'ready' | 'pending';
+  readonly profileTargets?: Readonly<Record<string, readonly string[]>>;
+};
 
 /**
- * A18 处置：PEProfile 无 target 字段 → 查询层推导映射（spec §5 配方×方言解耦；写入手册）。
- * 推导：outputFormat='minimax' → h3；tags 含 'Anima'/'anima3' → anima；
- * outputFormat∈{sd_tags,danbooru_tags} → sd|danbooru；kind='train' 的训练配方按 outputFormat 归入对应变体；其余 → generic。
+ * Resolve explicit pack/profile associations first, then preserve the legacy output-format inference.
+ * New packs declare profileTargets in their own manifest instead of requiring another tool branch.
  */
-export function profileTargets(p: { kind: string; outputFormat: string; tags: string[] }): ProfileTarget[] {
+export function profileTargets(
+  p: { id: string; kind: string; outputFormat: string; tags: string[] },
+  packs: readonly ProfileTargetPack[] = listPacks(),
+): ProfileTarget[] {
+  const declared = packs
+    .filter((pack) => pack.status === 'ready')
+    .flatMap((pack) => pack.profileTargets?.[p.id] ?? []);
+  if (declared.length) return [...new Set(declared)];
   if (p.outputFormat === 'minimax') return ['h3'];
   if ((p.tags ?? []).some((t) => /anima/i.test(t))) return ['anima'];
   if (p.outputFormat === 'sd_tags' || p.outputFormat === 'danbooru_tags') return ['sd', 'danbooru'];
@@ -51,7 +64,7 @@ export function registerProfileListTool(
       target: {
         type: 'string',
         default: '',
-        description: 'list/search 时按推导 target 过滤：anima|h3|sd|danbooru|mj|generic（缺省不过滤）',
+        description: 'list/search 时按 pack 声明的关联或兼容格式推导目标过滤（缺省不过滤）',
       },
       id: { type: 'string', default: '', description: 'get/save/delete/enable/export 的目标 profile id' },
       profile: {
@@ -84,6 +97,7 @@ export function registerProfileListTool(
         const target = args.target != null ? String(args.target).trim() : '';
         // 两层合并读取（spec §7.1）：getDefaultBuiltinProfiles 已含 custom 层，按 builtin 标记拆分后走 listProfilesMerged
         const all = getDefaultBuiltinProfiles();
+        const packs = listPacks().filter((pack) => pack.status === 'ready');
         let profiles = listProfilesMerged(
           all.filter((p) => p.builtin),
           all.filter((p) => !p.builtin),
@@ -96,7 +110,7 @@ export function registerProfileListTool(
             return p.kind === k;
           });
         }
-        if (target) profiles = profiles.filter((p) => profileTargets(p).includes(target as ProfileTarget));
+        if (target) profiles = profiles.filter((p) => profileTargets(p, packs).includes(target));
         if (query) {
           const q = query.toLowerCase();
           // 注：search 语义=合并列表的小写子串过滤（原 searchProfiles 的评分排序不适用 overrides 过滤后列表）
@@ -117,7 +131,7 @@ export function registerProfileListTool(
             kind: p.kind,
             outputFormat: p.outputFormat,
             tags: p.tags,
-            target: profileTargets(p)[0] ?? undefined,
+            target: profileTargets(p, packs)[0] ?? undefined,
           })),
           taxonomy: getTaxonomyMeta(),
         });

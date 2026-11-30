@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateSemanticBlueprint, detectTagForm } from '../../../src/pe-framework/blueprint/semantic-schema.js';
+import { validateSemanticBlueprint, detectTagForm } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 const GOOD = {
   schema_version: 1,

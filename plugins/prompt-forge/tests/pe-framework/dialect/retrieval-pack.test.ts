@@ -4,8 +4,8 @@ import {
   extractConcepts,
   PACK_CHAR_BUDGET,
   type RetrievalPack,
-} from '../../../src/pe-framework/dialect/retrieval-pack.js';
-import type { SemanticBlueprint } from '../../../src/pe-framework/blueprint/semantic-schema.js';
+} from '../../../src/packs/anima/knowledge/retrieval-pack.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 const BP: SemanticBlueprint = {
   schema_version: 1,

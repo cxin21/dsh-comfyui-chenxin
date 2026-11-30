@@ -5,8 +5,8 @@
  * - B8：artist 槽（校验白名单 + grounding prompt_form 升级 + miss 保真）
  */
 import { describe, expect, it, afterAll } from 'vitest';
-import { auditAnima, compileAnima, validateAnimaSlots } from '../../../src/pe-framework/dialect/anima.js';
-import { searchCatalogSync, closeCatalog } from '../../../src/pe-framework/dialect/anima-catalog.js';
+import { auditAnima, compileAnima, validateAnimaSlots } from '../../../src/packs/anima/dialect/index.js';
+import { searchCatalogSync, closeCatalog } from '../../../src/packs/anima/knowledge/catalog.js';
 
 // 同步 seam（spec §3.2 双入口拆分）：searchCatalogSync ≡ 迁移前 searchCatalog auto 级联语义
 const realSearch = (t: string) => searchCatalogSync(t, { limit: 5 });

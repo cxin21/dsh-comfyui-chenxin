@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGolden } from './harness.js';
-import { countTokensH3, encodeTokensH3, h3Tokenizer } from '../../src/pe-framework/audit/tokenizer-h3.js';
+import { countTokensH3, encodeTokensH3, h3Tokenizer } from '../../src/packs/h3/knowledge/tokenizer.js';
 
 const TEXTS = (
   JSON.parse(

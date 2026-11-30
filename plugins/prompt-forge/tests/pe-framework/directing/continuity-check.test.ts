@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { checkDirectingIr } from '../../../src/pe-framework/directing/continuity-check.js'
-import { type DirectingIr } from '../../../src/pe-framework/directing/ir-schema.js'
+import { checkDirectingIr } from '../../../src/packs/h3/audit/continuity.js'
+import { type DirectingIr } from '../../../src/packs/h3/dialect/ir-schema.js'
 import { buildGoodIr } from './ir-schema.test.js'
 
 function gatesFor(mutate?: (ir: DirectingIr) => void, opts?: { strict?: boolean; scriptText?: string }) {
@@ -78,6 +78,14 @@ describe('checkDirectingIr（spec §6：12 机器门）', () => {
       ir.beats[0].shots[1].reference_plan = [{ role: 'identity_subject', target: 'S1', h3_label: 'Subject 1' }]
     })
     expect(byRule(g3, 'G-refbinding')).toEqual([])
+    // ref2va accepts all three media-reference roles plus composition pictures.
+    const mediaRoles = ['composition_picture', 'motion_video', 'audio_reference'] as const
+    for (const role of mediaRoles) {
+      const gates = gatesFor((ir) => {
+        ir.beats[0].shots[1].reference_plan = [{ role, target: 'asset-1', h3_label: 'reference 1' }]
+      })
+      expect(byRule(gates, 'G-refbinding'), role).toEqual([])
+    }
   })
 
   it('G-dialogue-official：truncated 非末镜 → critical；speaker_id 不在 characters → critical', () => {

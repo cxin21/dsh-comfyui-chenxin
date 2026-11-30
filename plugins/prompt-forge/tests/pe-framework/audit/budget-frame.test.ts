@@ -3,9 +3,9 @@ import {
   buildH3Budget,
   H3_CONTEXT_LIMIT,
   DEFAULT_RUNTIME_SAFETY_MARGIN,
-} from '../../../src/pe-framework/audit/budget.js';
-import { countTokensH3 } from '../../../src/pe-framework/audit/tokenizer-h3.js';
-import { resolveKnowledgePath } from '../../../src/pe-framework/resources/resolve.js';
+} from '../../../src/packs/h3/audit/budget.js';
+import { countTokensH3 } from '../../../src/packs/h3/knowledge/tokenizer.js';
+import { resolveKnowledgePath } from '../../../src/kernel/resources/resolve.js';
 import { dirname } from 'node:path';
 
 const realTokenizerDir = dirname(resolveKnowledgePath({ skillDir: 'minimax-h3-prompt', asset: 'tokenizer.json' }));

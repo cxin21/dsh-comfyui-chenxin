@@ -13,7 +13,7 @@ import {
   E5_PASSAGE_PREFIX,
   E5_QUERY_PREFIX,
   type EmbedFn,
-} from '../../../src/pe-framework/dialect/anima-vector.js';
+} from '../../../src/packs/anima/knowledge/vector.js';
 
 describe('resolveHfCacheDir (T14-002: cwd-independent HF cache pin)', () => {
   it('returns an absolute preset-anchored path under data/runtime, never node_modules or cwd-relative', () => {

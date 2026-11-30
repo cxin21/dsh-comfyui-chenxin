@@ -5,8 +5,8 @@
  * 五类卡片的全部 tag（含 lighting 以外类别，防御性覆盖）都不得包含任何 LIGHTING_BAN 禁词。
  */
 import { describe, expect, it } from 'vitest';
-import { ALL_ART_DIRECTION } from '../../../src/pe-framework/enrich/art-direction.js';
-import { LIGHTING_BAN } from '../../../src/pe-framework/dialect/anima.js';
+import { ALL_ART_DIRECTION } from '../../../src/kernel/enrich/art-direction.js';
+import { LIGHTING_BAN } from '../../../src/packs/anima/dialect/index.js';
 
 describe('art-direction cards comply with LIGHTING_BAN (A7 invariant)', () => {
   it('no card tag contains any banned lighting term', () => {

@@ -16,8 +16,8 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { registerCatalogArtistAddTool } from '../../src/tools/catalog-artist-add.js';
 import { runTool } from '../plugin/helpers.js';
-import { setOverlayPath, listArtists } from '../../src/pe-framework/anima-knowledge/relations.js';
-import { searchCatalog, catalogPath, closeCatalog } from '../../src/pe-framework/dialect/anima-catalog.js';
+import { setOverlayPath, listArtists } from '../../src/packs/anima/knowledge/relations.js';
+import { searchCatalog, catalogPath, closeCatalog } from '../../src/packs/anima/knowledge/catalog.js';
 
 let tmp = '';
 
@@ -36,6 +36,13 @@ afterAll(() => closeCatalog());
 const def = () => registerCatalogArtistAddTool(null as never, {} as never);
 
 describe('catalog_artist_add tool face (M4 T1)', () => {
+  it('pending target fails before writing artist overlay', async () => {
+    await expect(runTool({} as never, def(), { target: 'sd', name: 'artist', evidence: ['source'] })).rejects.toThrow(
+      /DIALECT_NOT_AVAILABLE: sd pack 未就绪/,
+    );
+    expect(listArtists()).toHaveLength(0);
+  });
+
   it('evidence is required and must be non-empty (missing / [] / whitespace-only all rejected, nothing written)', async () => {
     await expect(runTool({} as never, def(), { name: 'xu beihong' })).rejects.toThrow(/evidence/);
     await expect(runTool({} as never, def(), { name: 'xu beihong', evidence: [] })).rejects.toThrow(/evidence/);

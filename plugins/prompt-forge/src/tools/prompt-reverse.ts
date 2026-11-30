@@ -5,15 +5,15 @@ import { findProfileById } from '../resolver/profiles/index.js';
 import { sanitizeFinalCaption } from '../resolver/profiles/reverse/router.js';
 import { completeWithBlocks } from '../llm/complete.js';
 import { resolveRoute, type ExecLike } from '../llm/route.js';
-import { inferModelFamily, getCapabilities, applyCapabilities } from '../pe-framework/model-capabilities/index.js';
+import { inferModelFamily, getCapabilities, applyCapabilities } from '../kernel/model-capabilities/index.js';
 import {
   resolveJoyExtraOptions,
   buildJoyExtraSystemBlock,
   buildJoyExtraUserTail,
   filterJoyExtraClauses,
-} from '../pe-framework/sanitize/joy-extra.js';
-import { sanitizeModelSpecific } from '../pe-framework/sanitize/model-specific.js';
-import { enumerateTaggedMedia, buildIdentityDeclarations } from '../pe-framework/media/identity.js';
+} from '../kernel/sanitize/joy-extra.js';
+import { sanitizeModelSpecific } from '../kernel/sanitize/model-specific.js';
+import { enumerateTaggedMedia, buildIdentityDeclarations } from '../kernel/media/identity.js';
 import type { Config } from '../plugin/config.js';
 import type { Context } from '@deepseek-ai/cordis';
 

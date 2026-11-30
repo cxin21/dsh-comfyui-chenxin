@@ -1,7 +1,7 @@
 import { describe, expect, it, afterAll } from 'vitest';
-import { registerCompileTool, compileAnimaEnvelope } from '../../src/tools/prompt-compile.js';
+import { registerCompileTool, compilePackEnvelope } from '../../src/tools/prompt-compile.js';
 import { stubCtx, runTool } from './helpers.js';
-import { closeCatalog } from '../../src/pe-framework/dialect/anima-catalog.js';
+import { closeCatalog } from '../../src/packs/anima/knowledge/catalog.js';
 
 const def = () => registerCompileTool();
 
@@ -25,7 +25,7 @@ describe('prompt_compile (target=anima)', () => {
   });
 
   it('variant injection: aesthetic drops score terms', async () => {
-    const raw = JSON.parse(compileAnimaEnvelope({ count_gender: ['1girl'] }, 'aesthetic'));
+    const raw = JSON.parse(compilePackEnvelope('anima', { target: 'anima', slots: { count_gender: ['1girl'] }, variant: 'aesthetic' }));
     expect(raw.result.positive).toBe('masterpiece, best quality, safe, 1girl');
   });
 
@@ -37,6 +37,11 @@ describe('prompt_compile (target=anima)', () => {
     await expect(runTool(stubCtx(), def(), { target: 'anima', scenario_id: 'full_reference' })).rejects.toThrow(
       /scenario_id\/form_fields\/shots/,
     );
+  });
+
+  it('Anima-only envelope metadata is projected generically from its dialect', async () => {
+    const raw = JSON.parse(compilePackEnvelope('anima', { target: 'anima', slots: { count_gender: ['1girl'] } }));
+    expect(raw.phase_status).toEqual({ policy: 'PASS', grounding: 'PASS', composition: 'PASS', inspection: 'PASS' });
   });
 
   it('Envelope carries audit gates and no budget field', async () => {

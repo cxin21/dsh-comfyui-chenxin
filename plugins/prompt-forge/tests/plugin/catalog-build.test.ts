@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { registerCatalogBuildTool } from '../../src/tools/catalog-build.js';
 import { stubCtx, runTool } from './helpers.js';
-import { setPresetRoot } from '../../src/pe-framework/resources/resolve.js';
-import { closeCatalog } from '../../src/pe-framework/dialect/anima-catalog.js';
-import { verifyManifest } from '../../src/pe-framework/anima-knowledge/catalog-build.js';
+import { setPresetRoot } from '../../src/kernel/resources/resolve.js';
+import { closeCatalog } from '../../src/packs/anima/knowledge/catalog.js';
+import { verifyManifest } from '../../src/packs/anima/knowledge/catalog-build.js';
 
 const cfg = { temperature: 0.7 };
 const _def = () => registerCatalogBuildTool(null as never, cfg as never);
@@ -58,6 +58,12 @@ afterEach(() => {
 });
 
 describe('catalog_build tool', () => {
+  it('pending target fails before any catalog build work', async () => {
+    const ctx = stubCtx();
+    const tool = registerCatalogBuildTool(ctx as never, cfg as never);
+    await expect(runTool(ctx, tool, { target: 'sd' })).rejects.toThrow(/DIALECT_NOT_AVAILABLE: sd pack 未就绪/);
+  });
+
   it('无参数默认：resolveKnowledgePath 推导源/输出/manifest，构建 + manifest 更新', async () => {
     // 假 preset 布局：<tmp>/assets/knowledge/anima-prompt-v1/tags.sqlite（Stage 2 新位置）
     const knowledge = join(presetTmp, 'assets', 'knowledge', 'anima-prompt-v1');

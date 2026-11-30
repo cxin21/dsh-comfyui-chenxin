@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { auditAnima, applyCanonicalSubstitutions } from '../../../src/pe-framework/dialect/anima.js';
-import type { CatalogHit } from '../../../src/pe-framework/dialect/anima-catalog.js';
+import { auditAnima, applyCanonicalSubstitutions } from '../../../src/packs/anima/dialect/index.js';
+import type { CatalogHit } from '../../../src/packs/anima/knowledge/catalog.js';
 
 const semHit = (pf: string): CatalogHit[] => [
   { match_type: 'semantic', prompt_form: pf, score: 0.8, text_source: 'wiki' },

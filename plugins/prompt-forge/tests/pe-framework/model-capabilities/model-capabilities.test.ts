@@ -4,7 +4,7 @@ import {
   getCapabilities,
   applyCapabilities,
   FAMILY_CAPABILITIES,
-} from '../../../src/pe-framework/model-capabilities/index.js';
+} from '../../../src/kernel/model-capabilities/index.js';
 
 describe('inferModelFamily', () => {
   const cases: Array<[string, string, string]> = [

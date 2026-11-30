@@ -3,7 +3,7 @@ import {
   normalizeSemanticHits,
   type TagLookupFn,
   type TagRow,
-} from '../../../src/pe-framework/dialect/semantic-normalize.js';
+} from '../../../src/packs/anima/dialect/semantic-normalize.js';
 
 /** lookup stub：record_id → TagRow */
 function makeLookup(rows: Record<string, Partial<TagRow>>): TagLookupFn {

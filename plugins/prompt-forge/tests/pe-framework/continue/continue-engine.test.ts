@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { inspectOutput, type OutputContract } from '../../../src/pe-framework/continue/inspect.js';
-import { mergeContinuedText } from '../../../src/pe-framework/continue/merge.js';
-import { continueUntilComplete } from '../../../src/pe-framework/continue/engine.js';
+import { inspectOutput, type OutputContract } from '../../../src/kernel/continue/inspect.js';
+import { mergeContinuedText } from '../../../src/kernel/continue/merge.js';
+import { continueUntilComplete } from '../../../src/kernel/continue/engine.js';
 
 const sixSegment: OutputContract = {
   id: 'minimax-full-reference',

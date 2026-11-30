@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { runEnrich } from '../../../src/pe-framework/enrich/engine.js';
-import type { CriticProvider } from '../../../src/pe-framework/eval/critic.js';
-import type { EnrichedBrief } from '../../../src/pe-framework/enrich/brief.js';
+import { runEnrich } from '../../../src/kernel/enrich/engine.js';
+import { animaEnrichSpec } from '../../../src/packs/anima/agents/enrich/spec.js';
+import { h3EnrichSpec } from '../../../src/packs/h3/agents/enrich/spec.js';
+import type { CriticProvider } from '../../../src/kernel/eval/critic.js';
+import type { EnrichedBrief } from '../../../src/kernel/enrich/brief.js';
 
 function validBriefJson(over: Record<string, unknown> = {}): string {
   const item = { text: '1girl', source: 'user' };
@@ -41,7 +43,7 @@ function capturing(inner: CriticProvider): CriticProvider {
 describe('runEnrich 正常路径', () => {
   it('provider 返回带 fence 的合法 JSON → strip fence → { brief }', async () => {
     const fenced = '```json\n' + validBriefJson() + '\n```';
-    const res = await runEnrich({ target: 'anima', userInput: 'a girl in rain', provider: providerReturning(fenced) });
+    const res = await runEnrich({ spec: animaEnrichSpec(), userInput: 'a girl in rain', provider: providerReturning(fenced) });
     if ('brief' in res) {
       expect(res.brief.outputLang).toBe('en');
       expect(res.brief.scene[0]).toEqual({ text: 'rainy neon street', source: 'enriched' });
@@ -57,7 +59,7 @@ describe('runEnrich artDirection 指定卡注入', () => {
     captured.length = 0;
     const fenced = '```json\n' + validBriefJson() + '\n```';
     const res = await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: '古风美女舞剑',
       provider: capturing(providerReturning(fenced)),
       artDirection: { motion: 'weapon_trail', perspective: 'three_quarter_view' },
@@ -69,7 +71,7 @@ describe('runEnrich artDirection 指定卡注入', () => {
     expect(user).toContain('- perspective=three_quarter_view（三分之二视角）');
     captured.length = 0;
     await runEnrich({
-      target: 'h3',
+      spec: h3EnrichSpec(),
       userInput: 'x',
       provider: capturing(providerReturning(fenced)),
       artDirection: { motion: 'weapon_trail' },
@@ -79,7 +81,7 @@ describe('runEnrich artDirection 指定卡注入', () => {
 
   it('未指定 artDirection → user 段不含指定卡块（仅卡片菜单）', async () => {
     captured.length = 0;
-    await runEnrich({ target: 'anima', userInput: 'x', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: animaEnrichSpec(), userInput: 'x', provider: capturing(providerReturning(validBriefJson())) });
     expect(captured[0].user).not.toContain('调用方已指定的艺术指导卡片');
     expect(captured[0].user).toContain('艺术指导卡片菜单');
   });
@@ -88,15 +90,15 @@ describe('runEnrich artDirection 指定卡注入', () => {
 /* 规格 2：三类故障 → skipped，永不抛出 */
 describe('runEnrich 降级', () => {
   it('provider 抛错 → skipped enrich_llm_error', async () => {
-    const res = await runEnrich({ target: 'anima', userInput: 'x', provider: providerThrowing() });
+    const res = await runEnrich({ spec: animaEnrichSpec(), userInput: 'x', provider: providerThrowing() });
     expect(res).toEqual({ skipped: true, reason: 'enrich_llm_error' });
   });
 
   it('JSON parse 失败 / schema 不合 → skipped enrich_invalid_schema', async () => {
-    const bad1 = await runEnrich({ target: 'anima', userInput: 'x', provider: providerReturning('not json at all {') });
+    const bad1 = await runEnrich({ spec: animaEnrichSpec(), userInput: 'x', provider: providerReturning('not json at all {') });
     expect(bad1).toEqual({ skipped: true, reason: 'enrich_invalid_schema' });
     const bad2 = await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: 'x',
       provider: providerReturning(JSON.stringify({ outputLang: 'en' })),
     });
@@ -106,7 +108,7 @@ describe('runEnrich 降级', () => {
   it('大小超限 → skipped brief_too_large', async () => {
     const many = Array.from({ length: 7 }, (_, i) => ({ text: `t${i}`, source: 'enriched' }));
     const res = await runEnrich({
-      target: 'h3',
+      spec: h3EnrichSpec(),
       userInput: 'x',
       provider: providerReturning(validBriefJson({ subject: many })),
     });
@@ -118,7 +120,7 @@ describe('runEnrich 降级', () => {
 describe('runEnrich outputLang', () => {
   it('anima 显式传 zh 也强制 en', async () => {
     const res = await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: '雨中的少女',
       outputLang: 'zh',
       provider: providerReturning(validBriefJson({ outputLang: 'zh' })),
@@ -129,7 +131,7 @@ describe('runEnrich outputLang', () => {
 
   it('anima 未指定 → en', async () => {
     const res = await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: '雨中的少女',
       provider: providerReturning(validBriefJson()),
     });
@@ -139,7 +141,7 @@ describe('runEnrich outputLang', () => {
 
   it('h3 显式优先（ja）', async () => {
     const res = await runEnrich({
-      target: 'h3',
+      spec: h3EnrichSpec(),
       userInput: 'any',
       outputLang: 'ja',
       provider: providerReturning(validBriefJson()),
@@ -150,12 +152,12 @@ describe('runEnrich outputLang', () => {
 
   it('h3 未指定：中文输入 → zh，英文输入 → en', async () => {
     const zh = await runEnrich({
-      target: 'h3',
+      spec: h3EnrichSpec(),
       userInput: '雨夜街道上奔跑的少女',
       provider: providerReturning(validBriefJson()),
     });
     const en = await runEnrich({
-      target: 'h3',
+      spec: h3EnrichSpec(),
       userInput: 'a girl running on a rainy street',
       provider: providerReturning(validBriefJson()),
     });
@@ -167,7 +169,7 @@ describe('runEnrich outputLang', () => {
 
   it('h3 未指定：日本語输入（纯假名，detectLanguage ja 分支）→ ja（T5 carry④）', async () => {
     const ja = await runEnrich({
-      target: 'h3',
+      spec: h3EnrichSpec(),
       userInput: 'さくらがあめのよるをはしる',
       provider: providerReturning(validBriefJson()),
     });
@@ -180,8 +182,8 @@ describe('runEnrich outputLang', () => {
 describe('runEnrich persona', () => {
   it('anima persona 含「画面」「视觉」；h3 含「镜头」「分镜」与「不新增镜头数」', async () => {
     captured.length = 0;
-    await runEnrich({ target: 'anima', userInput: 'u1', provider: capturing(providerReturning(validBriefJson())) });
-    await runEnrich({ target: 'h3', userInput: 'u2', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: animaEnrichSpec(), userInput: 'u1', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: h3EnrichSpec(), userInput: 'u2', provider: capturing(providerReturning(validBriefJson())) });
     expect(captured).toHaveLength(2);
     expect(captured[0].persona).toContain('画面');
     expect(captured[0].persona).toContain('视觉');
@@ -193,7 +195,7 @@ describe('runEnrich persona', () => {
   it('user 含原始输入', async () => {
     captured.length = 0;
     await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: '一只戴帽子的猫',
       provider: capturing(providerReturning(validBriefJson())),
     });
@@ -202,8 +204,8 @@ describe('runEnrich persona', () => {
 
   it('Round7 T3：两方言 persona 含 source=user 语义级保留 + 语言改写指令（不再字面「原样保留」），user 段同步', async () => {
     captured.length = 0;
-    await runEnrich({ target: 'anima', userInput: 'u1', provider: capturing(providerReturning(validBriefJson())) });
-    await runEnrich({ target: 'h3', userInput: 'u2', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: animaEnrichSpec(), userInput: 'u1', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: h3EnrichSpec(), userInput: 'u2', provider: capturing(providerReturning(validBriefJson())) });
     expect(captured).toHaveLength(2);
     for (const req of captured) {
       // 语义级保留规则在位：语义指代不变 + 不得增删要素 + 语言必须改写为 outputLang
@@ -225,11 +227,11 @@ describe('runEnrich 保真', () => {
   it('nameAnchors 原样透传；空数组合法', async () => {
     const anchors = [{ original: '小明', anchored: 'XiaoMing' }];
     const withA = await runEnrich({
-      target: 'h3',
+      spec: h3EnrichSpec(),
       userInput: 'x',
       provider: providerReturning(validBriefJson({ nameAnchors: anchors })),
     });
-    const noA = await runEnrich({ target: 'h3', userInput: 'x', provider: providerReturning(validBriefJson()) });
+    const noA = await runEnrich({ spec: h3EnrichSpec(), userInput: 'x', provider: providerReturning(validBriefJson()) });
     if ('brief' in withA) expect(withA.brief.nameAnchors).toEqual(anchors);
     else expect.unreachable();
     if ('brief' in noA) expect(noA.brief.nameAnchors).toEqual([]);
@@ -242,7 +244,7 @@ describe('runEnrich 保真', () => {
       { text: '微笑', source: 'user' },
     ];
     const res: EnrichedBrief | null = await runEnrich({
-      target: 'h3',
+      spec: h3EnrichSpec(),
       userInput: 'x',
       provider: providerReturning(validBriefJson({ subject: userItems })),
     }).then((r) => ('brief' in r ? r.brief : null));
@@ -263,8 +265,8 @@ describe('runEnrich 艺术指导（Round8 T3Q）', () => {
 
   it('anima persona 含「艺术指导」「设计决策」「五件套」课程关键词；h3 persona 不含（h3 不做美学升级）', async () => {
     captured.length = 0;
-    await runEnrich({ target: 'anima', userInput: 'u1', provider: capturing(providerReturning(validBriefJson())) });
-    await runEnrich({ target: 'h3', userInput: 'u2', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: animaEnrichSpec(), userInput: 'u1', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: h3EnrichSpec(), userInput: 'u2', provider: capturing(providerReturning(validBriefJson())) });
     expect(captured[0].persona).toContain('艺术指导');
     expect(captured[0].persona).toContain('设计决策');
     expect(captured[0].persona).toContain('五件套');
@@ -273,8 +275,8 @@ describe('runEnrich 艺术指导（Round8 T3Q）', () => {
 
   it('anima user 段附五类卡片清单（id+name+tags）与 schema 的 artDirection 字段；h3 user/schema 无卡片清单', async () => {
     captured.length = 0;
-    await runEnrich({ target: 'anima', userInput: 'u1', provider: capturing(providerReturning(validBriefJson())) });
-    await runEnrich({ target: 'h3', userInput: 'u2', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: animaEnrichSpec(), userInput: 'u1', provider: capturing(providerReturning(validBriefJson())) });
+    await runEnrich({ spec: h3EnrichSpec(), userInput: 'u2', provider: capturing(providerReturning(validBriefJson())) });
     // anima：菜单 + 代表性卡片 id/tag + schema artDirection 形状
     expect(captured[0].user).toContain('艺术指导卡片菜单');
     expect(captured[0].user).toContain('low_angle 低角度仰拍');
@@ -288,7 +290,7 @@ describe('runEnrich 艺术指导（Round8 T3Q）', () => {
 
   it('mock brief 含合法 artDirection → brief.artDirection 原样透传', async () => {
     const res = await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: '持剑舞者的少女',
       provider: providerReturning(validBriefJson({ artDirection: ART })),
     });
@@ -298,7 +300,7 @@ describe('runEnrich 艺术指导（Round8 T3Q）', () => {
 
   it('未知卡片 id → skipped invalid_art_direction（reason 不被归并为 enrich_invalid_schema）', async () => {
     const res = await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: 'x',
       provider: providerReturning(validBriefJson({ artDirection: { lighting: 'no_such_card' } })),
     });

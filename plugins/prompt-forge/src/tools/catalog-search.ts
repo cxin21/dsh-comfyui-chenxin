@@ -1,20 +1,25 @@
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import {
-  lastManifestCheck,
-  overlayStatus,
-  searchCatalogWithMeta,
-  type CatalogQueryOptions,
-} from '../pe-framework/dialect/anima-catalog.js';
+import type { CatalogQueryShape } from '../kernel/pack/knowledge-spec.js';
+import { getPack } from '../plugin/registry.js';
 import type { Config } from '../plugin/config.js';
 import type { Context } from '@deepseek-ai/cordis';
 
-/** 纯查询（无 LLM）：Anima 证据检索 → JSON 字符串 */
+/** 通过选定 pack 的知识访问器取 catalog；缺失时显式失败，不能伪装成空结果。 */
+function packCatalog(target: string) {
+  const pack = getPack(target);
+  if (!pack || pack.status !== 'ready') throw new Error(`DIALECT_NOT_AVAILABLE: ${target} pack 未就绪`);
+  if (!pack.knowledge?.catalog) throw new Error(`${target} pack 未提供 knowledge.catalog（词表面缺失）`);
+  return pack.knowledge.catalog;
+}
+
+/** 纯查询（无 LLM）：经目标 pack 的 knowledge.catalog 检索 → JSON 字符串 */
 export function registerCatalogSearchTool(_ctx: Context, _config: Config) {
   return defineTool({
     name: 'catalog_search',
     description:
-      'Anima tag-catalog 证据查询（canonical/alias/fuzzy/semantic/miss 级联；semantic 仅 auto 模式前级全空时末位追加，不自动改写）。返回命中列表与 overlay 状态；semantic 命中携带 score/text_source。',
+      '通过目标 pack 的 knowledge.catalog 查询（canonical/alias/fuzzy/semantic/miss 由 pack 决定）；默认 anima。返回命中列表与 overlay 状态。',
     parameters: {
+      target: { type: 'string', default: 'anima', description: '目标 pack id（默认 anima）' },
       tag: { type: 'string', description: '待查询标签（必填）' },
       mode: {
         type: 'string',
@@ -31,18 +36,19 @@ export function registerCatalogSearchTool(_ctx: Context, _config: Config) {
       },
       render: (_a, v) => [{ type: 'text', text: v }],
     },
-    async execute(args: { tag?: string; mode?: string; limit?: number }) {
+    async execute(args: { target?: string; tag?: string; mode?: string; limit?: number }) {
+      const target = String(args.target || 'anima').trim();
       const tag = String(args.tag ?? '').trim();
       if (!tag) throw new Error('tag is required');
-      const mode = (args.mode === 'exact' ? 'exact' : 'auto') as CatalogQueryOptions['mode'];
+      const mode = (args.mode === 'exact' ? 'exact' : 'auto') as CatalogQueryShape['mode'];
       let limit = args.limit ?? 5;
       if (!(limit >= 1 && limit <= 20)) limit = 5;
-      const { hits, advisories: normAdvisories } = await searchCatalogWithMeta(tag, {
+      const catalog = packCatalog(target);
+      const { hits, advisories: normAdvisories } = await catalog.searchWithMeta(tag, {
         mode,
         limit,
-        tagLookup: undefined,
       });
-      const status = overlayStatus();
+      const status = catalog.overlayStatus();
       // G5：fuzzy 命中仅作候选参考；usage_count 低于采纳阈值时给出 advisory。
       // spec §3.2：semantic 命中的 score/text_source 透传进 result.hits（显式列出契约字段，
       // 防未来映射重构静默丢字段）；candidate 标记仍只认 fuzzy。
@@ -61,13 +67,13 @@ export function registerCatalogSearchTool(_ctx: Context, _config: Config) {
       return JSON.stringify({
         hits: flagged,
         advisories: advisories.length > 0 ? advisories : undefined,
-        manifest: lastManifestCheck(),
+        manifest: catalog.lastManifestCheck(),
         overlay: {
           status,
           advisory:
             status === 'available'
               ? undefined
-              : 'overlay_unavailable：关系覆盖层未启用——运行 anima-prompt-v1 relation.submit 初始化后可见 overlay 命中',
+              : `overlay_unavailable：${target} pack 的关系覆盖层未启用——启用该 pack 的 relation overlay 后可见 overlay 命中`,
         },
       });
     },

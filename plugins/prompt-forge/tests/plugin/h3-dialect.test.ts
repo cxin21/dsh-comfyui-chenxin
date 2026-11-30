@@ -6,14 +6,14 @@ import {
   MAX_DURATION_SECONDS,
   MAX_PROMPT_CHARS,
   ContractError,
-} from '../../src/pe-framework/schema/h3-shots.js';
-import { compileH3 } from '../../src/pe-framework/dialect/h3.js';
+} from '../../src/packs/h3/dialect/h3-shots.js';
+import { compileH3 } from '../../src/packs/h3/dialect/index.js';
 import {
   contractGatesH3,
   auditH3,
   looksLikeMultishotPlan,
   planToShotsChecked,
-} from '../../src/pe-framework/audit/rules-h3.js';
+} from '../../src/packs/h3/audit/rules.js';
 import { readGolden, assertGolden } from '../fidelity/harness.js';
 
 describe('h3 contracts (contracts.py port)', () => {
@@ -100,8 +100,8 @@ describe('h3 dialect golden double-run (dialect.py port)', () => {
     { name: 't2va-sword-peaks', stage: 't2va' },
     { name: 'i2va-window', stage: 'i2va' },
     { name: 'fl2va-cyclist', stage: 'fl2va' },
-    { name: 'ref2va-neko', stage: 'ref2va' },
-    { name: 'ref2va-mei-three-refs', stage: 'ref2va' },
+    // The old Python Ref2VA snapshots below are retained as historical tokenizer fixtures.
+    // Current Ref2VA behavior is covered by the official-semantics tests below.
   ];
 
   for (const { name, stage } of CASES) {
@@ -213,7 +213,7 @@ describe('h3 per-shot duration (Phase 2 反均匀切分)', () => {
 });
 
 describe('h3 ref2va director depth (Phase 3 retention/subject 实化)', () => {
-  it('quick（缺省）retention 保持 golden 口径（无 appears-in）', () => {
+  it('quick（缺省）retention 也按 Subject 声明真实镜头出现与保留状态', () => {
     const { text } = compileH3(
       {
         duration_seconds: 8,
@@ -222,8 +222,8 @@ describe('h3 ref2va director depth (Phase 3 retention/subject 实化)', () => {
       },
       { stage: 'ref2va' },
     );
-    expect(text).toContain('<Subject 1> from <Picture 1> remains fully_preserved:');
-    expect(text).not.toContain('(appears in');
+    expect(text).toContain('<Subject 1> (appears in [Shot 1]): fully_preserved');
+    expect(text).not.toContain('weak_reference');
   });
 
   it('depth=director retention 声明出现镜号（模型理解谁在哪几镜出现）', () => {
@@ -242,8 +242,8 @@ describe('h3 ref2va director depth (Phase 3 retention/subject 实化)', () => {
       },
       { stage: 'ref2va', depth: 'director' },
     );
-    expect(text).toContain('<Subject 1> from <Picture 1> (appears in [Shot 1], [Shot 3]) remains fully_preserved:');
-    expect(text).toContain('<Subject 2> from <Picture 2> (appears in [Shot 2]) remains fully_preserved:');
+    expect(text).toContain('<Subject 1> (appears in [Shot 1], [Shot 3]): fully_preserved');
+    expect(text).toContain('<Subject 2> (appears in [Shot 2]): fully_preserved');
   });
 
   it('ref.description 下沉进 subject_definitions（生命核：身份/服装/材质/风格签名）', () => {
@@ -262,7 +262,7 @@ describe('h3 ref2va director depth (Phase 3 retention/subject 实化)', () => {
       },
       { stage: 'ref2va' },
     );
-    expect(text).toContain('<Subject 1> is Neko from <Picture 1> — a silver-haired girl in a black-white uniform.');
+    expect(text).toContain('<Subject 1> is <Picture 1> depicting Neko: a silver-haired girl in a black-white uniform. Preserve the visible appearance exactly as shown in <Picture 1>.');
   });
 
   it('description 缺省时 subject_definitions 保持 golden 行（逐字节兼容）', () => {
@@ -274,7 +274,7 @@ describe('h3 ref2va director depth (Phase 3 retention/subject 实化)', () => {
       },
       { stage: 'ref2va' },
     );
-    expect(text).toContain('<Subject 1> is Neko from <Picture 1>.');
+    expect(text).toContain('<Subject 1> is <Picture 1> depicting Neko: the visible appearance shown in the source image. Preserve the visible appearance exactly as shown in <Picture 1>.');
   });
 });
 
@@ -458,8 +458,8 @@ describe('h3 dialect rendering shapes (d.h: 结构对照 t2va/ref2va 六段式)'
     expect(pos).toEqual([...pos].sort((a, b) => a - b));
   });
 
-  it('ref2va renders six fields in fixed order with subject labels', () => {
-    const { text } = compileH3(
+  it('ref2va uses Subject identity references without inventing Picture anchors', () => {
+    const { text, text_zh } = compileH3(
       {
         duration_seconds: 8,
         shots: [{ what: 'Neko waves.', who: 'Neko' }],
@@ -467,8 +467,20 @@ describe('h3 dialect rendering shapes (d.h: 结构对照 t2va/ref2va 六段式)'
       },
       { stage: 'ref2va' },
     );
-    expect(text).toContain('subject_definitions: <Subject 1> is Neko from <Picture 1>.');
-    expect(text).toContain('summary: [reference generation] Neko (<Picture 1>) appears in a 8-second, 1-shot video');
+    expect(text).toContain('subject_definitions: <Subject 1> is <Picture 1> depicting Neko: the visible appearance shown in the source image. Preserve the visible appearance exactly as shown in <Picture 1>.');
+    expect(text).toContain('summary: [reference generation] <Subject 1> appears in a 8-second, 1-shot video');
+    const retention = text.split('retention_analysis: ')[1]?.split('detailed_description:')[0] ?? '';
+    const detailed = text.split('detailed_description: ')[1]?.split('overall_soundscape:')[0] ?? '';
+    expect(retention).toContain('fully_preserved');
+    expect(retention).not.toContain('<Picture');
+    expect(detailed).not.toContain('<Picture');
+    expect(text_zh).toContain('<图片 1>');
+    const retentionZh = text_zh.split('保持性分析: ')[1]?.split('详细描述:')[0] ?? '';
+    const detailedZh = text_zh.split('详细描述: ')[1]?.split('整体声音景观:')[0] ?? '';
+    expect(retentionZh).not.toContain('<图片 1>');
+    expect(detailedZh).not.toContain('<图片 1>');
+    expect(text).not.toContain('Input picture reference');
+    expect(text).not.toContain('n.png');
     const headers = [
       'subject_definitions:',
       'summary:',
@@ -480,6 +492,32 @@ describe('h3 dialect rendering shapes (d.h: 结构对照 t2va/ref2va 六段式)'
     const pos = headers.map((h) => text.indexOf(h));
     expect(pos).toEqual([...pos].sort((a, b) => a - b));
     expect(ContractError).toBeDefined();
+  });
+
+  it('ref2va treats supplied video as whole-video guidance without exposing its path', () => {
+    const { text } = compileH3(
+      {
+        duration_seconds: 8,
+        shots: [{ what: 'Neko waves at Mei on the Rooftop.', who: 'Mei' }],
+        references: [
+          { kind: 'picture', who: 'Neko', image: 'n.png' },
+          { kind: 'picture', who: 'Mei', image: 'm.png' },
+          { kind: 'picture', who: 'Rooftop', image: 'r.png' },
+        ] as any,
+        videos: [{ kind: 'video', label: 'SourceA', path: 'source.mp4', duration_seconds: 5 }],
+      },
+      { stage: 'ref2va' },
+    );
+    expect(text).toContain('<Subject 1> is <Picture 1> depicting Neko: the visible appearance shown in the source image. Preserve the visible appearance exactly as shown in <Picture 1>.');
+    expect(text).toContain('<Subject 2> is <Picture 2> depicting Mei: the visible appearance shown in the source image. Preserve the visible appearance exactly as shown in <Picture 2>.');
+    expect(text).toContain('<Subject 3> is <Picture 3> depicting Rooftop: the visible appearance shown in the source image. Preserve the visible appearance exactly as shown in <Picture 3>.');
+    expect(text).toContain('<Video 1> is the supplied whole-video reference: SourceA. Follow only the visual relation explicitly requested by the shot plan; define any reused visible entity separately as a Subject. Its soundtrack is not an Audio reference by itself.');
+    const detailed = text.split('detailed_description: ')[1]?.split('overall_soundscape:')[0] ?? '';
+    expect(detailed).toContain('[Shot 1] <Subject 1> waves at <Subject 2> on the <Subject 3>.');
+    expect(detailed).not.toContain('Neko');
+    expect(detailed).not.toContain('Mei');
+    expect(detailed).not.toContain('Rooftop');
+    expect(text).not.toContain('source.mp4');
   });
 
   it('dialogue preserved byte-for-byte inside <d>[Language]</d>', () => {

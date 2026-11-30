@@ -3,10 +3,10 @@ import {
   COMPOSITING_RUBRIC,
   COMPOSITING_RUBRIC_IDS,
   buildCompositingJudgePrompt,
-} from '../../../../src/pe-framework/eval/rubrics/compositing.js';
-import type { WriterOutput } from '../../../../src/pe-framework/compositing/writer.js';
-import type { SemanticBlueprint } from '../../../../src/pe-framework/blueprint/semantic-schema.js';
-import type { RetrievalPack } from '../../../../src/pe-framework/dialect/retrieval-pack.js';
+} from '../../../../src/packs/anima/audit/compositing-rubric.js';
+import type { WriterOutput } from '../../../../src/packs/anima/agents/writer/index.js';
+import type { SemanticBlueprint } from '../../../../src/kernel/store/blueprint-semantic-schema.js';
+import type { RetrievalPack } from '../../../../src/packs/anima/knowledge/retrieval-pack.js';
 
 const OUT: WriterOutput = {
   tags: [{ text: 'long hair', source_concept: 'S1.appearance' }],

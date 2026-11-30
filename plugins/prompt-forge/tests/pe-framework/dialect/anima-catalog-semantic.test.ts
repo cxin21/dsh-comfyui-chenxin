@@ -6,7 +6,7 @@ import {
   closeCatalog,
   queryCatalogInternal,
   prewarmSemanticQueries,
-} from '../../../src/pe-framework/dialect/anima-catalog.js';
+} from '../../../src/packs/anima/knowledge/catalog.js';
 
 /** 取一条真实 canonical 记录作为 semantic stub 的 JOIN 目标（record_id 形态不对测试硬编码） */
 function seedRecordId(tag: string): { record_id: string; prompt_form: string } {

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { analyzeIntent, analyzeBlueprintIncremental } from '../../../src/pe-framework/blueprint/analyzer.js';
-import { enrichBlueprint } from '../../../src/pe-framework/enrichment/engine.js';
-import { createSubagentCriticProvider } from '../../../src/pe-framework/eval/critic.js';
-import { createProductionCriticProvider } from '../../../src/pe-framework/pipeline/judge-assembly.js';
+import { analyzeIntent, analyzeBlueprintIncremental } from '../../../src/kernel/store/blueprint-analyzer.js';
+import { enrichBlueprint } from '../../../src/kernel/enrichment/engine.js';
+import { createSubagentCriticProvider } from '../../../src/kernel/eval/critic.js';
+import { createProductionCriticProvider } from '../../../src/kernel/eval/judge-assembly.js';
 import { textStream } from '../../plugin/helpers.js';
-import type { BlueprintV1 } from '../../../src/pe-framework/blueprint/schema.js';
+import type { BlueprintV1 } from '../../../src/kernel/store/blueprint-schema.js';
 
 /**
  * T-02（#16 exec-signal）：主链直连兜底与 critic 装配必须把调用方 signal 交给
@@ -72,16 +72,20 @@ describe('主链直连兜底透传 exec.signal（#16）', () => {
 describe('critic 装配透传外部 signal（#16）', () => {
   function criticCtx() {
     const starts: Array<{ signal: AbortSignal }> = [];
+    // subagent（旧 seam，createSubagentCriticProvider 用）+ subagent-v2（production 用）都记录 signal
     const start = vi.fn((_kind: string, opts: { signal: AbortSignal }) => {
       starts.push(opts);
+      return Promise.resolve({ id: 'run-1', result: new Promise(() => {}), dispose: vi.fn() });
+    });
+    const startActivation = vi.fn((spec: { signal: AbortSignal }) => {
+      starts.push(spec);
       return Promise.resolve({
-        id: 'run-1',
         result: new Promise(() => {}),
-        dispose: vi.fn(),
+        dispose: vi.fn(async () => {}),
       });
     });
     return {
-      owner: { agent: { id: 'owner' }, subagents: { start } } as never,
+      owner: { agent: { id: 'owner' }, subagents: { start, startActivation } } as never,
       starts,
     };
   }

@@ -1,7 +1,7 @@
 // profile_list v2 集成：enable/sort 经 overrides namespace 持久化往返 + import 重铸（Task 7 spec §7.1）
 import { describe, expect, it } from 'vitest';
 import { registerProfileListTool } from '../../src/tools/profile-list.js';
-import { registerOverridesNamespace, type OverridesApi } from '../../src/pe-framework/profiles/storage-v2.js';
+import { registerOverridesNamespace, type OverridesApi } from '../../src/kernel/profiles/storage-v2.js';
 import { stubCtx, runTool } from './helpers.js';
 import type { Context } from '@deepseek-ai/cordis';
 

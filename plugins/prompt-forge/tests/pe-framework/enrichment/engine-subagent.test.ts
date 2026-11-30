@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createSubagentTextRunner } from '../../../src/pe-framework/llm/subagent-text.js';
-import { enrichBlueprint } from '../../../src/pe-framework/enrichment/engine.js';
-import { analyzeBlueprintIncremental } from '../../../src/pe-framework/blueprint/analyzer.js';
+import { createSubagentTextRunner } from '../../../src/kernel/llm/subagent-text.js';
+import { enrichBlueprint } from '../../../src/kernel/enrichment/engine.js';
+import { analyzeBlueprintIncremental } from '../../../src/kernel/store/blueprint-analyzer.js';
 
 const fakeOwnerCtx = (outputText: string) => {
   const startCalls: Array<{ label: string; prompt: Array<{ type: string; text?: string }>; parent: unknown }> = [];

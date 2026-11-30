@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detectAestheticGates, AESTHETIC_ANCHOR_WORDS } from '../../../src/pe-framework/aesthetics/audit.js';
-import { LIGHTING_BAN } from '../../../src/pe-framework/dialect/anima.js';
+import { detectAestheticGates, AESTHETIC_ANCHOR_WORDS } from '../../../src/packs/anima/audit/aesthetics.js';
+import { LIGHTING_BAN } from '../../../src/packs/anima/dialect/index.js';
 
 describe('aesthetic gates (spec §6.1)', () => {
   it('bare prompt triggers all four gates with card hints', () => {

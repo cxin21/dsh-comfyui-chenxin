@@ -5,7 +5,7 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { join } from 'node:path';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { setPresetRoot, resolveKnowledgePath } from '../../../src/pe-framework/resources/resolve.js';
+import { setPresetRoot, resolveKnowledgePath } from '../../../src/kernel/resources/resolve.js';
 
 function makeFakeRoot(): { root: string; newDir: string; oldDir: string; newPath: string; oldPath: string } {
   const root = mkdtempSync(join(tmpdir(), 'prompt-forge-resolve-'));
@@ -57,6 +57,27 @@ describe('resolveKnowledgePath dual-path priority (fake root with real files)', 
     mkdirSync(join(fake.root, 'assets', 'knowledge', 'minimax-h3-prompt'), { recursive: true });
     writeFileSync(h3New, 'tok');
     expect(resolveKnowledgePath({ skillDir: 'minimax-h3-prompt', asset: 'tokenizer.json' })).toBe(h3New);
+  });
+
+  it('prefers pack asset layer over preset and legacy knowledge', () => {
+    const packPath = join(fake.root, 'assets', 'packs', 'anima', 'tag-catalog.sqlite');
+    mkdirSync(join(fake.root, 'assets', 'packs', 'anima'), { recursive: true });
+    writeFileSync(packPath, 'pack');
+    mkdirSync(fake.newDir, { recursive: true });
+    writeFileSync(fake.newPath, 'preset');
+    mkdirSync(fake.oldDir, { recursive: true });
+    writeFileSync(fake.oldPath, 'legacy');
+    expect(resolveKnowledgePath({ skillDir: 'anima-prompt-v1', asset: 'tag-catalog.sqlite', packId: 'anima' })).toBe(packPath);
+  });
+
+  it('falls through from pack layer to current preset and then legacy paths', () => {
+    mkdirSync(fake.newDir, { recursive: true });
+    writeFileSync(fake.newPath, 'preset');
+    mkdirSync(fake.oldDir, { recursive: true });
+    writeFileSync(fake.oldPath, 'legacy');
+    expect(resolveKnowledgePath({ skillDir: 'anima-prompt-v1', asset: 'tag-catalog.sqlite', pack: 'anima' })).toBe(fake.newPath);
+    rmSync(fake.newPath);
+    expect(resolveKnowledgePath({ skillDir: 'anima-prompt-v1', asset: 'tag-catalog.sqlite', pack: 'anima' })).toBe(fake.oldPath);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { auditCompositing, type AuditOptions } from '../../../src/pe-framework/compositing/audit.js';
-import type { WriterOutput } from '../../../src/pe-framework/compositing/writer.js';
-import type { SemanticBlueprint } from '../../../src/pe-framework/blueprint/semantic-schema.js';
+import { auditCompositing, type AuditOptions } from '../../../src/packs/anima/audit/rules.js';
+import type { WriterOutput } from '../../../src/packs/anima/agents/writer/index.js';
+import type { SemanticBlueprint } from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 const BP: SemanticBlueprint = {
   schema_version: 1,
@@ -172,4 +172,34 @@ describe('auditCompositing (agentic 管线：bp + verifyTag 直查)', () => {
     const gates = auditCompositing(OUT, bpClose, OPTS);
     expect(gates.some((g) => g.rule === 'tag_in_blueprint' && g.severity === 'critical')).toBe(true);
   });
+
+  // 缺陷 A/B #47（2026-11-26 真实出稿）：WRITER_RULES N4 硬性要求 NL 2-4 句，
+  // 但旧 audit 只校验字符预算不校验句数 → writer 交出 5-6 段长散文仍全绿，
+  // 实测 positive 尾部因此堆积长篇英文散文（Civitai 高赞以 tag 串为主体）。
+  it('nl_sentence_budget：NL 超过 4 句 → critical（N4 的机器镜像）', () => {
+    const long = {
+      ...OUT,
+      nl: [
+        'Centered within the frame, low foreground glossy-stone reflections read as a wet mirror.',
+        'Cyan and magenta storefront neon signs serve as the key light, exposing her face with no silhouette.',
+        'Her black garment shows beneath a translucent outer shell, keeping the silhouette readable.',
+        'Cyan and magenta spill from the storefront signs onto the pavement behind her.',
+        'Wet air keeps the background soft so she stays the only sharp plane.',
+      ].join(' '),
+    }
+    const gates = auditCompositing(long, BP, OPTS)
+    const g = gates.find((x) => x.rule === 'nl_sentence_budget')
+    expect(g?.severity).toBe('critical')
+    expect(g?.detail).toContain('5 sentences')
+    expect(g?.detail).toContain('N4')
+  })
+
+  it('nl_sentence_budget：恰 4 句 → 不报（上界合法）', () => {
+    const four = {
+      ...OUT,
+      nl: 'A. B. C. D.',
+    }
+    const gates = auditCompositing(four, BP, OPTS)
+    expect(gates.some((g) => g.rule === 'nl_sentence_budget')).toBe(false)
+  })
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSemanticBlueprint } from '../../../src/pe-framework/blueprint/analyzer.js';
+import { parseSemanticBlueprint } from '../../../src/kernel/store/blueprint-analyzer.js';
 
 const GOOD = {
   schema_version: 1,

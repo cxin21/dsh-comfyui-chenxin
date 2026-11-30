@@ -1,8 +1,10 @@
+import '../../../src/packs/anima/agents/author/spec.js';
+import '../../../src/packs/h3/agents/author/spec.js';
 import { describe, expect, it } from 'vitest';
 import {
   createSubagentIntentProvider,
   BLUEPRINT_SUBAGENT_SYSTEM,
-} from '../../../src/pe-framework/intent/subagent-provider.js';
+} from '../../../src/kernel/llm/subagent-provider.js';
 
 function makeFakeRun(outputText: string) {
   const run: any = {
@@ -73,6 +75,6 @@ describe('BLUEPRINT_SUBAGENT_SYSTEM（spec §14 intent 子代理瘦身）', () =
     const c = String(captured.prompt?.[0]?.text ?? '');
     expect(c).toContain('资深');
     expect(c).not.toContain('你是一个创作蓝图分析引擎');
-    expect(draft.slots?.count_gender).toEqual(['1girl']);
+    expect((draft.slots as { count_gender?: unknown } | undefined)?.count_gender).toEqual(['1girl']);
   });
 });

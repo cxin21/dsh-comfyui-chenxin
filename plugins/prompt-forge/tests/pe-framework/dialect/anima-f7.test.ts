@@ -9,8 +9,8 @@
  * 规格 4 走 runStage（闭环联动锚定，模式同 anima-f4-cjk.test.ts）。
  */
 import { describe, expect, it } from 'vitest';
-import { auditAnima, TAG_BUDGET_MAX_CHARS, TAG_BUDGET_MAX_SEGMENTS } from '../../../src/pe-framework/dialect/anima.js';
-import { runStage } from '../../../src/pe-framework/pipeline/runStage.js';
+import { auditAnima, TAG_BUDGET_MAX_CHARS, TAG_BUDGET_MAX_SEGMENTS } from '../../../src/packs/anima/dialect/index.js';
+import { runStage } from '../../../src/kernel/stage/run-stage.js';
 
 /** 定长 tag 构造器：`base + 序号` padEnd 到 len 字符（互异，避免 duplicate_segment 噪声） */
 function padTag(i: number, len: number): string {

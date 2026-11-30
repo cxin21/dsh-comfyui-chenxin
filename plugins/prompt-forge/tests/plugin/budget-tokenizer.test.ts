@@ -4,8 +4,8 @@ import {
   h3BudgetToReport,
   estimateTokens,
   H3_CONTEXT_LIMIT,
-} from '../../src/pe-framework/audit/budget.js';
-import { countTokensH3 } from '../../src/pe-framework/audit/tokenizer-h3.js';
+} from '../../src/packs/h3/audit/budget.js';
+import { countTokensH3 } from '../../src/packs/h3/knowledge/tokenizer.js';
 
 describe('H3 budget exact tokenizer (T12 切换)', () => {
   it('official-tokenizer counter + tokens exactly match countTokensH3 framed context', () => {

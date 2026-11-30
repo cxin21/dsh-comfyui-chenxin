@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerCatalogRelationsTool } from '../../src/tools/catalog-relations.js';
 import { stubCtx, runTool } from './helpers.js';
-import { setOverlayPath } from '../../src/pe-framework/anima-knowledge/relations.js';
-import { closeCatalog } from '../../src/pe-framework/dialect/anima-catalog.js';
+import { setOverlayPath } from '../../src/packs/anima/knowledge/relations.js';
+import { closeCatalog } from '../../src/packs/anima/knowledge/catalog.js';
 
 const cfg = { temperature: 0.7 };
 const _def = () => registerCatalogRelationsTool(null as never, cfg as never);
@@ -23,6 +23,12 @@ afterEach(() => {
 });
 
 describe('catalog_relations tool', () => {
+  it('pending target fails before relation operations', async () => {
+    const ctx = stubCtx();
+    const tool = registerCatalogRelationsTool(ctx as never, cfg as never);
+    await expect(runTool(ctx, tool, { target: 'sd', action: 'status' })).rejects.toThrow(/DIALECT_NOT_AVAILABLE: sd pack 未就绪/);
+  });
+
   it('submit → list → accept → status round-trip via injected tmp overlay', async () => {
     const ctx = stubCtx();
     const tool = registerCatalogRelationsTool(ctx as never, cfg as never);

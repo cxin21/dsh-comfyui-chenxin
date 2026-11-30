@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { MINIMAL_STYLES } from '../../../src/pe-framework/enrichment/style.js';
-import { validateStylePreset } from '../../../src/pe-framework/styles/schema.js';
+import { MINIMAL_STYLES } from '../../../src/kernel/enrichment/style.js';
+import { validateStylePreset } from '../../../src/kernel/styles/schema.js';
 
 const dir = resolve(fileURLToPath(import.meta.url), '../../../../assets/style-presets');
 

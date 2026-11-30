@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assembleExpandIntent, assembleReverseIntent } from '../../src/pe-framework/intent/index.js';
+import { assembleExpandIntent, assembleReverseIntent } from '../../src/packs/anima/agents/author/index.js';
 import { resolveExpand, resolveReverse } from '../../src/resolver/index.js';
 import { findProfileById } from '../../src/resolver/profiles/index.js';
 

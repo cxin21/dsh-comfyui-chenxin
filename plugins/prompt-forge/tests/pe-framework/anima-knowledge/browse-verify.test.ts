@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { setPresetRoot } from '../../../src/pe-framework/resources/resolve.js';
-import { setCatalogPath, closeCatalog, queryCatalogInternal } from '../../../src/pe-framework/dialect/anima-catalog.js';
-import { browseCatalog, catalogStats } from '../../../src/pe-framework/anima-knowledge/browse.js';
-import { verifyCatalog } from '../../../src/pe-framework/anima-knowledge/verify.js';
+import { setPresetRoot } from '../../../src/kernel/resources/resolve.js';
+import { setCatalogPath, closeCatalog, queryCatalogInternal } from '../../../src/packs/anima/knowledge/catalog.js';
+import { browseCatalog, catalogStats } from '../../../src/packs/anima/knowledge/browse.js';
+import { verifyCatalog } from '../../../src/packs/anima/knowledge/verify.js';
 
 describe('catalog browse/stats/verify — real catalog (read-only)', () => {
   it('browseCatalog limit=3 → 3 hits with record_id/prompt_form/usage_count', () => {

@@ -5,7 +5,7 @@ import {
   isDialectReady,
   __resetDialectsForTests,
   type DialectContract,
-} from '../../../src/pe-framework/dialect/registry.js';
+} from '../../../src/kernel/dialect/registry.js';
 
 const base: DialectContract = {
   id: 'anima',

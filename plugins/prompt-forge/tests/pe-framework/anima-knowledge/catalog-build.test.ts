@@ -9,14 +9,14 @@ import {
   sha256File,
   verifyManifest,
   type CatalogBuildStats,
-} from '../../../src/pe-framework/anima-knowledge/catalog-build.js';
-import { setPresetRoot } from '../../../src/pe-framework/resources/resolve.js';
+} from '../../../src/packs/anima/knowledge/catalog-build.js';
+import { setPresetRoot } from '../../../src/kernel/resources/resolve.js';
 import {
   setCatalogPath,
   closeCatalog,
   searchCatalog,
   _testOnlyState,
-} from '../../../src/pe-framework/dialect/anima-catalog.js';
+} from '../../../src/packs/anima/knowledge/catalog.js';
 
 /**
  * catalog-build —— builder.py 移植 纯库测试。

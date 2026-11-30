@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildEnrichPersona } from '../../../src/pe-framework/enrich/personas.js';
-import { runEnrich } from '../../../src/pe-framework/enrich/engine.js';
-import type { CriticProvider } from '../../../src/pe-framework/eval/critic.js';
+import { buildAnimaEnrichPersona } from '../../../src/packs/anima/agents/enrich/persona.js';
+import { buildH3EnrichPersona } from '../../../src/packs/h3/agents/enrich/persona.js';
+import { runEnrich } from '../../../src/kernel/enrich/engine.js';
+import { animaEnrichSpec } from '../../../src/packs/anima/agents/enrich/spec.js';
+import type { CriticProvider } from '../../../src/kernel/eval/critic.js';
 
 function validBriefJson(): string {
   const item = { text: '1girl', source: 'user' };
@@ -28,24 +30,24 @@ function capturing(inner: CriticProvider): CriticProvider {
 
 describe('enrich persona rating blocks (spec §7 P2)', () => {
   it('anima persona carries explicit-tier vocabulary instruction', () => {
-    const p = buildEnrichPersona('anima', { rating: 'explicit' });
+    const p = buildAnimaEnrichPersona({ rating: 'explicit' });
     expect(p).toContain('【内容分级】');
     expect(p).toContain('Danbooru 成人内容 tag 词表');
     expect(p).toContain('禁止委婉语');
   });
   it('defaults to safe block; h3 has no rating block', () => {
-    expect(buildEnrichPersona('anima')).toContain('本请求内容分级：safe');
-    expect(buildEnrichPersona('h3')).not.toContain('【内容分级】');
+    expect(buildAnimaEnrichPersona()).toContain('本请求内容分级：safe');
+    expect(buildH3EnrichPersona()).not.toContain('【内容分级】');
   });
   it('rating block is inserted before the output contract section', () => {
-    const p = buildEnrichPersona('anima', { rating: 'explicit' });
+    const p = buildAnimaEnrichPersona({ rating: 'explicit' });
     expect(p.indexOf('【内容分级】')).toBeGreaterThan(-1);
     expect(p.indexOf('【内容分级】')).toBeLessThan(p.indexOf('【输出契约（硬性）】'));
   });
   it('runEnrich threads rating into the anima persona', async () => {
     captured.length = 0;
     const res = await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: 'x',
       provider: capturing(async () => validBriefJson()),
       rating: 'sensitive',
@@ -59,7 +61,7 @@ describe('recommendation prior injection (spec §6.2/§7 P2)', () => {
   it('recommendation prior is rendered into user text when provided', async () => {
     captured.length = 0;
     const res = await runEnrich({
-      target: 'anima',
+      spec: animaEnrichSpec(),
       userInput: 'a girl in rain',
       provider: capturing(async () => validBriefJson()),
       recommendations: [
@@ -76,7 +78,7 @@ describe('recommendation prior injection (spec §6.2/§7 P2)', () => {
     expect(user).toContain('- perspective: close_up（portrait close-up intent）');
 
     captured.length = 0;
-    await runEnrich({ target: 'anima', userInput: 'x', provider: capturing(async () => validBriefJson()) });
+    await runEnrich({ spec: animaEnrichSpec(), userInput: 'x', provider: capturing(async () => validBriefJson()) });
     expect(captured[0].user).not.toContain('【推荐先验】');
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SLOT_ORDER, TARGETS, THREE_VARIANTS } from '../../src/pe-framework/index.js';
+import { SLOT_ORDER } from '../../src/packs/anima/dialect/slots.js';
+import { TARGETS, THREE_VARIANTS } from '../../src/kernel/types.js';
 
 describe('pe-framework types', () => {
   it('SLOT_ORDER is non-empty and matches upstream fixity', () => {

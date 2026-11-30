@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createBgeOverlapSim } from '../../../src/pe-framework/compositing/vector-sim.js';
-import type { EmbedFn } from '../../../src/pe-framework/dialect/anima-vector.js';
+import { createBgeOverlapSim } from '../../../src/packs/anima/pipeline/vector-sim.js';
+import type { EmbedFn } from '../../../src/packs/anima/knowledge/vector.js';
 
 function stubEmbed(vectors: Record<string, Float32Array>, fail = false) {
   const calls: string[] = [];
@@ -73,7 +73,7 @@ describe('createBgeOverlapSim (audit P1: D6 nl_tag_overlap 向量层，预热+�
   it('PM_VECTOR_OVERLAP=off → getSharedBgeOverlapSim 返回 no-op（sim 恒 undefined，prewarm 立即完成）', async () => {
     process.env.PM_VECTOR_OVERLAP = 'off';
     try {
-      const { getSharedBgeOverlapSim } = await import('../../../src/pe-framework/compositing/vector-sim.js');
+      const { getSharedBgeOverlapSim } = await import('../../../src/packs/anima/pipeline/vector-sim.js');
       const o = getSharedBgeOverlapSim();
       await o.prewarm('a', ['b']);
       expect(o.sim('a', 'b')).toBeUndefined();

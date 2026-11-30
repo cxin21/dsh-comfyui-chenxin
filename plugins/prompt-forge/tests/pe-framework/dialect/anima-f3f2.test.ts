@@ -7,8 +7,8 @@ import {
   filterFuzzyCandidates,
   charOverlap,
   type CatalogHit,
-} from '../../../src/pe-framework/dialect/anima-catalog.js';
-import { applyCanonicalSubstitutions, compileAnima, fuzzyCandidates } from '../../../src/pe-framework/dialect/anima.js';
+} from '../../../src/packs/anima/knowledge/catalog.js';
+import { applyCanonicalSubstitutions, compileAnima, fuzzyCandidates } from '../../../src/packs/anima/dialect/index.js';
 
 const hit = (match_type: CatalogHit['match_type'], prompt_form: string): CatalogHit => ({ match_type, prompt_form });
 

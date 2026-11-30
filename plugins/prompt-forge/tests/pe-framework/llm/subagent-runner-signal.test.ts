@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSubagentTextRunner } from '../../../src/pe-framework/llm/subagent-text.js';
-import { createSubagentToolRunner } from '../../../src/pe-framework/llm/subagent-tool-runner.js';
-import type { SubagentHostCtx } from '../../../src/pe-framework/llm/host-ctx.js';
+import { createSubagentTextRunner } from '../../../src/kernel/llm/subagent-text.js';
+import { createSubagentToolRunner } from '../../../src/kernel/llm/subagent-tool-runner.js';
+import type { SubagentHostCtx } from '../../../src/kernel/llm/host-ctx.js';
 
 /**
  * T-01（#16 exec-signal）：runner 层外部取消信号合并。

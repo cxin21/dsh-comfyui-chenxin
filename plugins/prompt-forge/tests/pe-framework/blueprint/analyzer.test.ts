@@ -4,8 +4,8 @@ import {
   parseBlueprintJson,
   ANIMA_BLUEPRINT_PERSONA,
   ANIMA_BLUEPRINT_SCHEMA,
-} from '../../../src/pe-framework/blueprint/analyzer.js';
-import { BLUEPRINT_SUBAGENT_SYSTEM } from '../../../src/pe-framework/intent/subagent-provider.js';
+} from '../../../src/kernel/store/blueprint-analyzer.js';
+import { BLUEPRINT_SUBAGENT_SYSTEM } from '../../../src/kernel/llm/subagent-provider.js';
 import { textStream, stubCtx } from '../../plugin/helpers.js';
 
 const v0Json = JSON.stringify({

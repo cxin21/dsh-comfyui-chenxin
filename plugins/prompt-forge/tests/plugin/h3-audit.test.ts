@@ -7,14 +7,14 @@ import {
   compilePlanToShots,
   shotDraftFromDict,
   type H3AuditMeta,
-} from '../../src/pe-framework/audit/rules-h3.js';
+} from '../../src/packs/h3/audit/rules.js';
 import {
   buildH3Budget,
   h3BudgetToReport,
   STAGE_QUALITY_CAPS,
   visualTokens,
-} from '../../src/pe-framework/audit/budget.js';
-import { compileH3, buildTextZh } from '../../src/pe-framework/dialect/h3.js';
+} from '../../src/packs/h3/audit/budget.js';
+import { compileH3, buildTextZh } from '../../src/packs/h3/dialect/index.js';
 import { readGolden } from '../fidelity/harness.js';
 
 const t2vaMeta = (duration: number, shotCount: number): H3AuditMeta => ({ stage: 't2va', duration, shotCount });
@@ -104,6 +104,18 @@ describe('h3 audit gates — every rule one test', () => {
     expect(auditH3(threeShots, t2vaMeta(6, 3)).some((g) => g.rule === 'max_shots')).toBe(true);
   });
 
+  // #51（2026-11-26 真实出稿诊断）：H3 官方 [4,15]s 是整片约束；directing 逐镜 fragment
+  // 单镜可低至 0.4s，fragment:true 不该再报 duration 4-15，但整片默认口径必须仍报。
+  it('fragment:true 放宽单镜时长：1s 单镜不再报 duration 4-15', () => {
+    const gates = auditH3(base, { stage: 't2va', duration: 1, shotCount: 1, fragment: true });
+    expect(gates.some((g) => g.detail.includes('duration_seconds must be between 4 and 15'))).toBe(false);
+  });
+
+  it('默认整片口径仍守住 4-15：1s 单镜照旧报 duration gate', () => {
+    const gates = auditH3(base, t2vaMeta(1, 1));
+    expect(gates.some((g) => g.detail.includes('duration_seconds must be between 4 and 15'))).toBe(true);
+  });
+
   it('field_order: wrong field order fails', () => {
     const bad = 'overall_soundscape: N/A\n\nintegrated_multimodal_description: [Shot 1] a.\n\nnon_diegetic_music: N/A';
     expect(auditH3(bad, t2vaMeta(6, 1)).some((g) => g.rule === 'field_order')).toBe(true);
@@ -185,15 +197,23 @@ describe('h3 audit gates — keyframe preambles', () => {
 });
 
 describe('h3 audit gates — ref2va label resolution', () => {
-  it('every ordered input image must be referenced; used Subject must be defined', () => {
-    const golden = readGolden('ref2va-neko') as any;
-    const text = golden.pythonOutput.result.text;
+  it('requires each ordered image to define a named Subject; rejects implicit Picture anchors', () => {
     const refs = [{ who: 'Neko', image: 'n.png', width: 1024, height: 1024 }];
+    const text = [
+      'subject_definitions: <Subject 1> is <Picture 1> depicting Neko: the visible appearance shown in the source image. Preserve the visible appearance exactly as shown in <Picture 1>.',
+      'summary: [reference generation] <Subject 1> appears in a 8-second, 1-shot video.',
+      'retention_analysis: <Subject 1> (appears in [Shot 1]): fully_preserved - Preserve the Subject identity and visual appearance.',
+      'detailed_description: [Shot 1] <Subject 1> waves.',
+      'overall_soundscape: N/A',
+      'non_diegetic_music: N/A',
+    ].join('\n\n');
     expect(auditH3Full(text, { stage: 'ref2va', duration: 8, shotCount: 1, references: refs as any })).toEqual([]);
-    // undefined subject usage: drop the definition line → used Subject 1 has no definition
-    const bad = text.replace('<Subject 1> is Neko from <Picture 1>.', '');
-    const gates = auditH3Full(bad, { stage: 'ref2va', duration: 8, shotCount: 1, references: refs as any });
-    expect(gates.some((g) => g.rule === 'label_resolution')).toBe(true);
+    const missingSubject = text.replace('<Subject 1> is <Picture 1> depicting Neko:', '');
+    const missingGates = auditH3Full(missingSubject, { stage: 'ref2va', duration: 8, shotCount: 1, references: refs as any });
+    expect(missingGates.some((g) => g.rule === 'label_resolution')).toBe(true);
+    const implicitPicture = text.replace('[Shot 1] <Subject 1> waves.', '[Shot 1] <Picture 1> waves.');
+    const pictureGates = auditH3Full(implicitPicture, { stage: 'ref2va', duration: 8, shotCount: 1, references: refs as any });
+    expect(pictureGates.some((g) => g.rule === 'label_resolution')).toBe(true);
   });
 });
 

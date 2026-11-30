@@ -11,8 +11,8 @@ import {
   listProposals,
   decideProposal,
   setOverlayPath,
-} from '../../../src/pe-framework/anima-knowledge/relations.js';
-import type { MatchKind } from '../../../src/pe-framework/dialect/anima-catalog.js';
+} from '../../../src/packs/anima/knowledge/relations.js';
+import type { MatchKind } from '../../../src/packs/anima/knowledge/catalog.js';
 
 let tmp: string;
 

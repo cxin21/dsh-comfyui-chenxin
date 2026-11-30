@@ -22,7 +22,7 @@ import {
   GENERATION_RETENTION_DAYS,
   type GenerationRow,
   type FeedbackRow,
-} from '../../../src/pe-framework/feedback/store.js';
+} from '../../../src/kernel/store/feedback-store.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'feedback-store-'));
 // A17：afterEach 统一清理临时目录

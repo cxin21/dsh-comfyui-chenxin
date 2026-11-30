@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkConcreteness, checkShotDensity } from '../../../src/pe-framework/aesthetics/check.js';
+import { checkConcreteness, checkShotDensity } from '../../../src/kernel/aesthetics/check.js';
 
 describe('checkConcreteness', () => {
   it('flags empty vague words', () => {

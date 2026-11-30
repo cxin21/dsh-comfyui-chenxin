@@ -1,5 +1,5 @@
 {
-  "note": "10+ H3 tokenizer 文本样本（T11 标定 / T12 双跑用）。golden_* 为 T5 golden 的 result.text；edge_* 为边界样本。",
+  "note": "10+ H3 tokenizer 文本样本（T11 标定 / T12 双跑用）。golden_* 为历史 T5 输出（含旧 Ref2VA 口径，仅用于 tokenizer 回归）；edge_* 为边界样本。当前 Ref2VA 编译语义由 plugin/h3-dialect.test.ts 的官方语义断言覆盖。",
   "texts": [
     {
       "id": "golden_t2va_baker",

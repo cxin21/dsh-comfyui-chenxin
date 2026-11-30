@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { __resetDialectsForTests, getDialect } from '../../../src/pe-framework/dialect/registry.js';
-import { registerAnimaDialect, validateAnimaSlots } from '../../../src/pe-framework/dialect/anima.js';
+import { __resetDialectsForTests, getDialect } from '../../../src/kernel/dialect/registry.js';
+import { registerAnimaDialect, validateAnimaSlots } from '../../../src/packs/anima/dialect/index.js';
 
 describe('Anima dialect registration', () => {
   beforeEach(() => {

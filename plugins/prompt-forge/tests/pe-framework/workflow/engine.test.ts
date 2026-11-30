@@ -1,18 +1,20 @@
 import { describe, expect, it, afterEach } from 'vitest';
 import type { Context } from '@deepseek-ai/cordis';
-import { WorkflowEngine } from '../../../src/pe-framework/workflow/engine.js';
+import { WorkflowEngine, resetTeammateNameSeqForTest } from '../../../src/kernel/workflow/engine.js';
 import {
   beginWorkflowScope,
   endWorkflowScope,
   isInsideWorkflow,
   isNestedWorkflowCall,
-} from '../../../src/pe-framework/workflow/guard.js';
-import { clearWorkflowEngine, getWorkflowEngine, setWorkflowEngine } from '../../../src/pe-framework/workflow/registry.js';
-import { textStream } from '../../plugin/helpers.js';
+} from '../../../src/kernel/workflow/guard.js';
+import { clearWorkflowEngine, getWorkflowEngine, setWorkflowEngine } from '../../../src/kernel/workflow/registry.js';
+import type { RoleToolGuard } from '../../../src/kernel/grants/enforce.js';
+import type { RoleGrants } from '../../../src/kernel/grants/types.js';
 
 /**
- * LLM 工作流引擎（2026-11-22）的执行纪律契约：
- *   1. 执行器解析（direct / subagent / subagent-v2，节点级 prefer 优先）；
+ * LLM 工作流引擎（2026-11-22；2026-11-24 team-only 改造）的执行纪律契约：
+ *   1. 执行器解析（team-only：subagent-v2 唯一路径；direct/subagent 不再进入选择链，
+ *      PM_TRANSPORT env 已无效果；teammate name = pm-<role>）；
  *   2. 失败分类（transport_unavailable / llm_failed / cancelled）；
  *   3. 重试（取消不重试）；
  *   4. 逐节点 trace（id / role / executor / ok / ms / attempts / error）。
@@ -28,16 +30,6 @@ type FakeCtx = {
   };
   agent?: unknown;
 };
-
-function directCtx(text = 'ok'): FakeCtx {
-  return {
-    llm: {
-      async *stream() {
-        for (const chunk of textStream(text)) yield chunk;
-      },
-    },
-  };
-}
 
 function teamCtx(text = 'team-output'): FakeCtx {
   const calls: Array<Record<string, unknown>> = [];
@@ -55,13 +47,22 @@ function teamCtx(text = 'team-output'): FakeCtx {
         };
       },
     },
-    // team 形态优先于 direct（PM_TRANSPORT=team）——本 fake 同时具备两个 seam 以验证排序
-    llm: {
-      async *stream() {
-        for (const chunk of textStream('direct-output')) yield chunk;
+    __calls: calls,
+  } as FakeCtx;
+}
+
+/** startActivation 抛错的 team ctx（模拟 runner 失败，用于 llm_failed / cancelled 分类） */
+function teamFailCtx(err: Error): FakeCtx {
+  let attempts = 0;
+  return {
+    agent: { id: 'parent-1' },
+    subagents: {
+      startActivation: async () => {
+        attempts += 1;
+        void attempts;
+        throw err;
       },
     },
-    __calls: calls,
   } as FakeCtx;
 }
 
@@ -77,27 +78,27 @@ afterEach(() => {
 });
 
 describe('WorkflowEngine', () => {
-  it('direct 路径：角色节点返回 assistant 文本，trace 记录 executor=direct', async () => {
+  it('team 路径：角色节点经 subagent-v2 返回文本，trace 记录 executor=subagent-v2，teammate name=pm-<role>', async () => {
     const engine = new WorkflowEngine({
-      ctx: asContext(directCtx('hello-from-direct')),
-      resolveRoute: () => ({ provider: 'p', model: 'm' }),
+      ctx: asContext(teamCtx('hello-from-team')),
+      parent: { id: 'parent-1' },
     });
 
     expect(engine.hasExecutor()).toBe(true);
     const text = await engine.runRole({ id: 'intent', role: 'intent' }, 'TASK');
-    expect(text).toBe('hello-from-direct');
+    expect(text).toBe('hello-from-team');
 
     const snapshot = engine.snapshot();
     expect(snapshot.nodes).toHaveLength(1);
-    expect(snapshot.nodes[0]).toMatchObject({ id: 'intent', role: 'intent', executor: 'direct', ok: true, attempts: 1 });
+    expect(snapshot.nodes[0]).toMatchObject({ id: 'intent', role: 'intent', executor: 'subagent-v2', ok: true, attempts: 1 });
     expect(snapshot.totalMs).toBeGreaterThanOrEqual(0);
   });
 
-  it('两条 seam 都不可用：hasExecutor=false，节点失败分类 transport_unavailable', async () => {
+  it('seam 不可用（无 startActivation / 无 parent）：hasExecutor=false，transport_unavailable 文案指向 team', async () => {
     const engine = new WorkflowEngine({ ctx: asContext({}) });
 
     expect(engine.hasExecutor()).toBe(false);
-    await expect(engine.runRole({ id: 'intent', role: 'intent' }, 'TASK')).rejects.toThrow(/没有可用执行器/);
+    await expect(engine.runRole({ id: 'intent', role: 'intent' }, 'TASK')).rejects.toThrow(/team（subagent-v2）transport 不可用/);
 
     const outcome = engine.snapshot().nodes[0];
     expect(outcome.ok).toBe(false);
@@ -105,56 +106,115 @@ describe('WorkflowEngine', () => {
     expect(outcome.error?.code).toBe('transport_unavailable');
   });
 
-  it('LLM 失败：分类 llm_failed，并按 maxAttempts 重试', async () => {
-    let attempts = 0;
-    const ctx: FakeCtx = {
-      llm: {
-        async *stream() {
-          attempts += 1;
-          throw new Error('boom');
-        },
-      },
-    };
-    const engine = new WorkflowEngine({ ctx: asContext(ctx), resolveRoute: () => ({ provider: 'p', model: 'm' }) });
+  it('fails closed when roleToolGuard has no grantsFor resolver', async () => {
+    const guard = { register: () => {}, unregister: () => {} } as unknown as RoleToolGuard;
+    const engine = new WorkflowEngine({
+      ctx: asContext(teamCtx()),
+      parent: { id: 'parent-1' },
+      roleToolGuard: guard,
+    });
 
-    await expect(engine.runRole({ id: 'intent', role: 'intent', maxAttempts: 1 }, 'TASK')).rejects.toThrow(/boom/);
-    expect(attempts).toBe(2); // 首次 + 1 次重试
-    const outcome = engine.snapshot().nodes[0];
-    expect(outcome.error?.code).toBe('llm_failed');
-    expect(outcome.attempts).toBe(2);
+    await expect(engine.runRole({ id: 'writer', role: 'writer' }, 'TASK')).rejects.toThrow(
+      /role_grants_resolver_required/,
+    );
+    expect(engine.snapshot().nodes).toHaveLength(0);
   });
 
-  it('取消不重试：signal 已中止时分类 cancelled 且只尝试一次', async () => {
-    let attempts = 0;
-    const controller = new AbortController();
-    controller.abort();
-    const ctx: FakeCtx = {
-      llm: {
-        async *stream() {
-          attempts += 1;
-          throw new Error('aborted by caller');
+  it('fails closed when roleToolGuard cannot resolve the requested role', async () => {
+    const guard = { register: () => {}, unregister: () => {} } as unknown as RoleToolGuard;
+    const engine = new WorkflowEngine({
+      ctx: asContext(teamCtx()),
+      parent: { id: 'parent-1' },
+      roleToolGuard: guard,
+      grantsFor: () => undefined,
+    });
+
+    await expect(engine.runRole({ id: 'writer', role: 'writer' }, 'TASK')).rejects.toThrow(
+      /role_grant_missing/,
+    );
+    expect(engine.snapshot().nodes).toHaveLength(0);
+  });
+
+  it('fails closed when a role declares skills but skillContentFor is missing', async () => {
+    const guard = { register: () => {}, unregister: () => {} } as unknown as RoleToolGuard;
+    const grants: RoleGrants = {
+      pack: 'anima',
+      role: 'writer',
+      tools: new Set(),
+      skills: [
+        {
+          kind: 'pack-skill',
+          ref: 'agents/writer/skill/rules.ts',
+          inject: 'always',
+          resolved: 'agents/writer/skill/rules.ts',
         },
-      },
+      ],
+      trace: [],
     };
     const engine = new WorkflowEngine({
-      ctx: asContext(ctx),
-      resolveRoute: () => ({ provider: 'p', model: 'm' }),
+      ctx: asContext(teamCtx()),
+      parent: { id: 'parent-1' },
+      roleToolGuard: guard,
+      grantsFor: () => grants,
+    });
+
+    await expect(engine.runRole({ id: 'writer', role: 'writer' }, 'TASK')).rejects.toThrow(
+      /role_skill_content_resolver_required/,
+    );
+    expect(engine.snapshot().nodes).toHaveLength(0);
+  });
+
+  it.each([
+    {
+      failure: 'transport_unavailable',
+      error: Object.assign(new Error('transport missing'), { code: 'transport_unavailable' }),
+      expectedCode: 'transport_unavailable',
+      expectedAttempts: 1,
+    },
+    {
+      failure: 'llm_failed',
+      error: new Error('runner failed'),
+      expectedCode: 'llm_failed',
+      expectedAttempts: 3,
+    },
+    {
+      failure: 'parse_failed',
+      error: Object.assign(new Error('invalid JSON'), { code: 'parse_failed' }),
+      expectedCode: 'llm_failed',
+      expectedAttempts: 3,
+    },
+    {
+      failure: 'unknown',
+      error: Object.assign(new Error('unknown boundary failure'), { code: 'unknown' }),
+      expectedCode: 'llm_failed',
+      expectedAttempts: 3,
+    },
+    {
+      failure: 'cancelled',
+      error: new Error('aborted by caller'),
+      expectedCode: 'cancelled',
+      expectedAttempts: 1,
+    },
+  ])('$failure classification and §13 retry behavior', async ({ failure, error, expectedCode, expectedAttempts }) => {
+    const controller = new AbortController();
+    if (failure === 'cancelled') controller.abort();
+    const engine = new WorkflowEngine({
+      ctx: asContext(teamFailCtx(error)),
+      parent: { id: 'parent-1' },
       signal: controller.signal,
     });
 
-    await expect(engine.runRole({ id: 'intent', role: 'intent', maxAttempts: 3 }, 'TASK')).rejects.toThrow();
-    expect(attempts).toBe(1);
+    await expect(engine.runRole({ id: 'intent', role: 'intent', maxAttempts: 2 }, 'TASK')).rejects.toThrow();
     const outcome = engine.snapshot().nodes[0];
-    expect(outcome.error?.code).toBe('cancelled');
-    expect(outcome.attempts).toBe(1);
+    expect(outcome.error?.code).toBe(expectedCode);
+    expect(outcome.attempts).toBe(expectedAttempts);
   });
 
-  it('PM_TRANSPORT=team：团队执行器优先于 direct，节点 executor=subagent-v2', async () => {
-    process.env.PM_TRANSPORT = 'team';
+  it('PM_TRANSPORT env 已无效果：不设置也走 team', async () => {
+    delete process.env.PM_TRANSPORT;
     const engine = new WorkflowEngine({
       ctx: asContext(teamCtx('team-role-output')),
       parent: { id: 'parent-1' },
-      resolveRoute: () => ({ provider: 'p', model: 'm' }),
     });
 
     const text = await engine.runRole({ id: 'writer', role: 'writer' }, 'TASK');
@@ -162,16 +222,177 @@ describe('WorkflowEngine', () => {
     expect(engine.snapshot().nodes[0].executor).toBe('subagent-v2');
   });
 
-  it('节点级 prefer 覆盖全局开关：单个角色走 direct，其余走默认', async () => {
-    process.env.PM_TRANSPORT = 'team';
+  it('节点级 prefer 不再改变选择：executor=direct 的节点恒走 subagent-v2（team-only）', async () => {
     const engine = new WorkflowEngine({
-      ctx: asContext(teamCtx()),
+      ctx: asContext(teamCtx('team-critic')),
       parent: { id: 'parent-1' },
-      resolveRoute: () => ({ provider: 'p', model: 'm' }),
     });
 
-    await engine.runRole({ id: 'critic', role: 'critic', executor: 'direct' }, 'TASK');
-    expect(engine.snapshot().nodes[0].executor).toBe('direct');
+    const text = await engine.runRole({ id: 'critic', role: 'critic', executor: 'direct' }, 'TASK');
+    expect(text).toBe('team-critic');
+    expect(engine.snapshot().nodes[0].executor).toBe('subagent-v2');
+  });
+
+  it('teammate name 传递：startActivation spec.name = pm-<role>（DSH 面板可见）', async () => {
+    resetTeammateNameSeqForTest();
+    const calls: Array<Record<string, unknown>> = [];
+    const ctx: FakeCtx = {
+      agent: { id: 'parent-1' },
+      subagents: {
+        startActivation: async (spec: unknown) => {
+          calls.push(spec as Record<string, unknown>);
+          return {
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'ok' }] }),
+            dispose: async () => {},
+          };
+        },
+      },
+    } as FakeCtx;
+    const engine = new WorkflowEngine({ ctx: asContext(ctx), parent: { id: 'parent-1' } });
+
+    await engine.runRole({ id: 'writer', role: 'writer' }, 'TASK');
+    await engine.runRole({ id: 'audit-x', role: '质量审计员' }, 'TASK');
+    expect(calls[0].name).toBe('pm-writer');
+    expect(String(calls[1].name)).toMatch(/^pm-/);
+  });
+
+  it('同角色多次激活名字唯一（#41：host 拒绝重复 teammate 名）', async () => {
+    resetTeammateNameSeqForTest();
+    const calls: Array<Record<string, unknown>> = [];
+    const ctx: FakeCtx = {
+      agent: { id: 'parent-1' },
+      subagents: {
+        startActivation: async (spec: unknown) => {
+          calls.push(spec as Record<string, unknown>);
+          return {
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'ok' }] }),
+            dispose: async () => {},
+          };
+        },
+      },
+    } as FakeCtx;
+    const engine = new WorkflowEngine({ ctx: asContext(ctx), parent: { id: 'parent-1' } });
+
+    await engine.runRole({ id: 'audit-1', role: 'auditor' }, 'TASK-1');
+    await engine.runRole({ id: 'audit-2', role: 'auditor' }, 'TASK-2');
+    await engine.runRole({ id: 'audit-3', role: 'auditor' }, 'TASK-3');
+
+    const names = calls.map((c) => c.name);
+    expect(names[0]).toBe('pm-auditor');
+    expect(names[1]).toBe('pm-auditor-2');
+    expect(names[2]).toBe('pm-auditor-3');
+    expect(new Set(names).size).toBe(3);
+  });
+
+  it('撞名自愈：already used 错误换名重试，不计 attempts（#41 后半：插件重载重置计数但 host 注册表不重置）', async () => {
+    resetTeammateNameSeqForTest();
+    const calls: Array<Record<string, unknown>> = [];
+    const ctx: FakeCtx = {
+      agent: { id: 'parent-1' },
+      subagents: {
+        startActivation: async (spec: unknown) => {
+          const specRec = spec as Record<string, unknown>;
+          calls.push(specRec);
+          // 模拟历史子代理占用 pm-writer（本模块计数器看不到它）
+          if (specRec.name === 'pm-writer') {
+            throw new Error('agent name "pm-writer" is already used by another subagent you created; choose another name');
+          }
+          return {
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'ok' }] }),
+            dispose: async () => {},
+          };
+        },
+      },
+    } as FakeCtx;
+    const engine = new WorkflowEngine({ ctx: asContext(ctx), parent: { id: 'parent-1' } });
+
+    const out = await engine.runRole({ id: 'writer', role: 'writer' }, 'TASK');
+
+    expect(out).toBe('ok');
+    const outcome = engine.snapshot().nodes[0];
+    expect(outcome.ok).toBe(true);
+    expect(outcome.attempts).toBe(1);
+    expect(calls.map((c) => c.name)).toEqual(['pm-writer', 'pm-writer-2']);
+  });
+
+  it('撞名自愈：host 已占用到 -21 时不再被固定 20 次上限截断（#53）', async () => {
+    resetTeammateNameSeqForTest();
+    const calls: Array<Record<string, unknown>> = [];
+    const ctx: FakeCtx = {
+      agent: { id: 'parent-1' },
+      subagents: {
+        startActivation: async (spec: unknown) => {
+          const specRec = spec as Record<string, unknown>;
+          calls.push(specRec);
+          // 模拟 host 注册表已占用 pm-shot-repairer 到 -21（模块计数从 1 起，看不到历史）
+          const usedUpTo = (name: string): boolean => {
+            if (!name.startsWith('pm-shot-repairer')) return false;
+            if (name === 'pm-shot-repairer') return true;
+            const n = Number(name.match(/-(\d+)$/)?.[1] ?? 1);
+            return n <= 21;
+          };
+          if (usedUpTo(String(specRec.name))) {
+            throw new Error(`agent name "${String(specRec.name)}" is already used by another subagent you created; choose another name`);
+          }
+          return {
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'ok' }] }),
+            dispose: async () => {},
+          };
+        },
+      },
+    } as FakeCtx;
+    const engine = new WorkflowEngine({ ctx: asContext(ctx), parent: { id: 'parent-1' } });
+
+    const out = await engine.runRole({ id: 'repair', role: 'shot-repairer' }, 'TASK');
+
+    expect(out).toBe('ok');
+    const outcome = engine.snapshot().nodes[0];
+    expect(outcome.ok).toBe(true);
+    expect(outcome.attempts).toBe(1);
+    // host 已占用到 -21：模块计数逐个 +1，第 22 次拿到未占用名；旧固定 20 上限会在 -21 处截断
+    // 关键断言：能越过 -21 收敛、attempts 仍为 1（改名不烧 llm 重试预算）
+    expect(calls.length).toBe(22);
+    expect(calls[calls.length - 1].name).toBe('pm-shot-repairer-22');
+  });
+
+  it('llm_failed 缺省重试一次（#42：子代理抖动不再直接击穿审计/修复）', async () => {
+    resetTeammateNameSeqForTest();
+    let n = 0;
+    const ctx: FakeCtx = {
+      agent: { id: 'parent-1' },
+      subagents: {
+        startActivation: async () => {
+          n += 1;
+          if (n === 1) throw new Error('SubagentV2Runner 子代理未完成：stopReason=error');
+          return {
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'ok' }] }),
+            dispose: async () => {},
+          };
+        },
+      },
+    } as FakeCtx;
+    const engine = new WorkflowEngine({ ctx: asContext(ctx), parent: { id: 'parent-1' } });
+
+    await expect(engine.runRole({ id: 'auditor', role: 'auditor' }, 'TASK')).resolves.toBe('ok');
+    expect(engine.snapshot().nodes[0].attempts).toBe(2);
+  });
+
+  it('显式 maxAttempts=0 时不追加 llm 重试（尊重调用方预算）', async () => {
+    resetTeammateNameSeqForTest();
+    let n = 0;
+    const ctx: FakeCtx = {
+      agent: { id: 'parent-1' },
+      subagents: {
+        startActivation: async () => {
+          n += 1;
+          throw new Error('SubagentV2Runner 子代理未完成：stopReason=error');
+        },
+      },
+    } as FakeCtx;
+    const engine = new WorkflowEngine({ ctx: asContext(ctx), parent: { id: 'parent-1' } });
+
+    await expect(engine.runRole({ id: 'auditor', role: 'auditor', maxAttempts: 0 }, 'TASK')).rejects.toThrow(/stopReason=error/);
+    expect(n).toBe(1);
   });
 });
 
@@ -211,7 +432,7 @@ describe('工作流守卫与注册表', () => {
   it('注册表：set/get/clear 按 ctx 绑定引擎', () => {
     const ctx = {};
     expect(getWorkflowEngine(ctx)).toBeUndefined();
-    const engine = new WorkflowEngine({ ctx: asContext(directCtx()) });
+    const engine = new WorkflowEngine({ ctx: asContext(teamCtx()), parent: { id: 'parent-1' } });
     setWorkflowEngine(ctx, engine);
     expect(getWorkflowEngine(ctx)).toBe(engine);
     clearWorkflowEngine(ctx);

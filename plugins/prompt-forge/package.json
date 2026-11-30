@@ -13,7 +13,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint src tests",
-    "verify:host-shape": "node scripts/verify-host-shape.mjs"
+    "verify:host-shape": "node scripts/verify-host-shape.mjs",
+    "verify:manifest-compat": "node scripts/verify-manifest-compat.mjs",
+    "verify:host-exports": "node scripts/verify-host-exports.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.2.0",
@@ -37,6 +39,7 @@
     "@deepseek-ai/dsh-tools": "^0.1.1-rc.2",
     "@deepseek-ai/schemastery": "^3.18.1",
     "@types/node": "^22.13.0",
+    "@typescript-eslint/eslint-plugin": "^8.70.0",
     "eslint": "^9.39.4",
     "prettier": "^3.9.7",
     "tsx": "^4.19.0",
@@ -45,6 +48,7 @@
     "vitest": "^3.0.0"
   },
   "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0",
     "node": ">=18"
   }
 }

@@ -1,4 +1,5 @@
 import tseslint from 'typescript-eslint';
+import tseslintPlugin from '@typescript-eslint/eslint-plugin';
 
 export default tseslint.config(
   { ignores: ['dist/**', 'node_modules/**', '**/*.pyc'] },
@@ -7,6 +8,7 @@ export default tseslint.config(
     files: ['src/**/*.ts', 'tests/**/*.ts'],
   })),
   {
+    plugins: { '@typescript-eslint': tseslintPlugin },
     rules: {
       // 渐进收口（2026-09-17 审计 F9）：resolver 移植层 any 全面类型化另立计划；
       // 本轮只禁新增的显式 any 表达式（@typescript-eslint/no-explicit-any 默认 warn——升 error 交由后续收紧）

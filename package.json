@@ -1,6 +1,7 @@
 {
   "name": "@local/dsh-comfyui-chenxin-preset",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "description": "ComfyUI Chenxin as a DSH plugin: camera-image / camera-video / camera-multiview skills + CLI tools, and prompt-forge (prompt_author / prompt_compile / prompt_audit) for Anima and MiniMax H3. · ComfyUI Chenxin 插件：3 个 camera skill 与 CLI 工具，加 prompt-forge 提示词作者工具（Anima / MiniMax H3）。",
   "private": true,
   "type": "commonjs",
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ComfyUI Chenxin",
+    "description": "Camera skills and CLI tools (camera-image / camera-video / camera-multiview) plus prompt-forge authoring tools (prompt_author / prompt_compile / prompt_audit) for Anima and MiniMax H3, usable in any agent preset.",
+    "detail": "docs/DETAIL.md"
+  }
+}

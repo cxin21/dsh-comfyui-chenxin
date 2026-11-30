@@ -182,6 +182,20 @@ function resolveVenvScripts(presetRoot) {
   return null
 }
 
+// Compact routing hint injected as a system-prompt section when the plugin
+// is active. In plugin mode there is no persona to carry this, so the usage
+// contract travels with the capability. Keep it small: the skill catalog
+// summaries (via tool-skill) already carry discovery; this only carries the
+// envelope / no-raw-spawn contract. Must NOT contain "{{" (strict
+// variable interpolation in prompt sections would reject it).
+const ROUTE_HINT = [
+  'ComfyUI Chenxin (plugin) is active:',
+  '- Author Anima / MiniMax H3 prompts with the prompt_author / prompt_compile / prompt_audit tools (prompt-forge). Do not assemble prompts by hand.',
+  '- Execute camera workflows with the camera_image / camera_video / camera_multiview tools. Never spawn the underlying console scripts directly.',
+  '- Before acting on a camera task, load its skill (camera-image / camera-video / camera-multiview) via the skill tool; the catalog holds summaries only.',
+  '- Tool results are P1 JSON envelopes: ok=false always means the call failed (fix per errors[].code, not as a warning); advisories are non-blocking and must be surfaced to the user verbatim.',
+].join('\n')
+
 function printSetupHint(presetRoot) {
   const isWin = process.platform === 'win32'
   const setupScript = path.join(presetRoot, 'scripts', isWin ? 'setup.ps1' : 'setup.sh')
@@ -435,6 +449,34 @@ function registerBundledSkillProvider(ctx, presetRoot, skillDefs) {
   return files.length
 }
 
+// ── Route hint (system-prompt section) ──────────────────────────────────
+//
+// Optional and fully degradable: when the systemPrompt service is absent
+// (a stripped profile) the plugin still provides skills and tools; the hint
+// is simply skipped. `config.routeHint: false` disables it explicitly.
+
+function registerRouteHint(ctx, config) {
+  if (config.routeHint === false) return
+  try {
+    const sysPrompt = ctx.get('systemPrompt')
+    if (!sysPrompt || typeof sysPrompt.section !== 'function') return
+    const unregisterSection = sysPrompt.section({
+      name: 'comfyui-chenxin:usage',
+      order: 50,
+      text: ROUTE_HINT,
+    })
+    // systemPrompt.section() registers an effect on its own layers; keep the
+    // disposer in this plugin's own effect too, so plugin unload removes the
+    // section regardless of which side tears down first.
+    ctx.effect(function* () {
+      yield unregisterSection
+    }, 'comfyui-chenxin route hint')
+    console.log('[comfyui-chenxin] registered route-hint prompt section')
+  } catch (e) {
+    console.warn('[comfyui-chenxin] route-hint section skipped: ' + errorText(e))
+  }
+}
+
 // ── P1 envelope decoding ─────────────────────────────────────────────────
 
 function decodeChunks(c) {
@@ -600,6 +642,7 @@ module.exports = {
       try {
         const skillCount = registerBundledSkillProvider(ctx, presetRoot, present.map(p => p.def))
         console.log('[comfyui-chenxin] registered ' + skillCount + ' bundled skills via ctx.skills provider (with file watcher)')
+        registerRouteHint(ctx, config || {})
       } catch (e) {
         // A provider registration failure (duplicate name, disposed scope) is
         // reported rather than thrown so the CLI tools below still get a chance.

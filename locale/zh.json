@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ComfyUI Chenxin",
+    "description": "camera-image / camera-video / camera-multiview 技能与 CLI 工具，加 prompt-forge 提示词作者工具（prompt_author / prompt_compile / prompt_audit），覆盖 Anima 与 MiniMax H3；任意 agent preset 下即装即用。",
+    "detail": "docs/DETAIL.md"
+  }
+}

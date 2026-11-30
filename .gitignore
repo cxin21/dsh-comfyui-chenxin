@@ -50,3 +50,8 @@ assets/knowledge/minimax-h3-prompt/tokenizer.json
 
 # Stray scratch canvas left at the repo root by the drawai tool
 /untitled.drawai
+
+# prompt_feedback 运行时库（本机生成记录，含用户内容，永不入库）
+data/runtime/feedback.sqlite
+data/runtime/feedback.sqlite-wal
+data/runtime/feedback.sqlite-shm

@@ -143,9 +143,10 @@ const COERCE_TEXT_SHOT_KEYS = [
   'what', 'who', 'shot_size', 'camera', 'action', 'micro', 'carry', 'ambient',
   'sound', 'music', 'transition', 'technique',
 ] as const;
-function normalizeS2Shots(beats: DirectingBeat[]): { beats: DirectingBeat[]; coerced: string[] } {
+function normalizeS2Shots(beats: DirectingBeat[]): { beats: DirectingBeat[]; coerced: string[]; projected: string[] } {
   const coerced: string[] = [];
-  const out = beats.map((b) => ({
+  const projected: string[] = [];
+  const out = beats.map((b, bi) => ({
     ...b,
     shots: (b.shots ?? []).map((s) => {
       const shot = { ...(s as unknown as Record<string, unknown>) };
@@ -171,7 +172,31 @@ function normalizeS2Shots(beats: DirectingBeat[]): { beats: DirectingBeat[]; coe
       return shot as unknown as DirectingBeat['shots'][number];
     }),
   }));
-  return { beats: out, coerced };
+  // 2026-11-30 实测缺陷：非首 Beat 的四通道被 LLM 写在 beat 级、镜级全缺，G-schema/G-handoff 十条
+  // critical；而 REPAIRABLE_KEYS 不含 continuity_handoff，修复器补出来的镜级对象会在 pickRepairable
+  // 被丢弃——6 轮 repair 全空转。这里做确定性下移：beat 级四通道齐全时，投影给该 Beat 内缺镜级的
+  // shot。只搬运模型已写下的原文，不合成新文案、不放宽门（与 #46 拍平 camera 对象同判据）。
+  out.forEach((b, bi) => {
+    if (bi === 0) return;
+    const beatHandoff = (b as unknown as Record<string, unknown>).continuity_handoff;
+    if (!isCompleteHandoff(beatHandoff)) return;
+    const h = beatHandoff as Record<string, string>;
+    const filled = { positions: h.positions, emotion: h.emotion, props: h.props, audio: h.audio };
+    b.shots = b.shots.map((s) => {
+      const shot = s as unknown as Record<string, unknown>;
+      if (isCompleteHandoff(shot.continuity_handoff)) return s;
+      projected.push(String(shot.id ?? '?'));
+      return { ...shot, continuity_handoff: { ...filled } } as unknown as DirectingBeat['shots'][number];
+    });
+  });
+  return { beats: out, coerced, projected };
+}
+
+const HANDOFF_KEYS = ['positions', 'emotion', 'props', 'audio'] as const;
+function isCompleteHandoff(h: unknown): boolean {
+  if (h == null || typeof h !== 'object' || Array.isArray(h)) return false;
+  const o = h as Record<string, unknown>;
+  return HANDOFF_KEYS.every((k) => typeof o[k] === 'string' && (o[k] as string).trim() !== '');
 }
 
 export async function orchestrateDirecting(
@@ -260,6 +285,9 @@ export async function orchestrateDirecting(
     }
     if (normalized.coerced.length > 0) {
       advisories.push(`s2_field_coerced:${normalized.coerced.slice(0, 8).join(',')}${normalized.coerced.length > 8 ? `…(+${normalized.coerced.length - 8})` : ''}`);
+    }
+    if (normalized.projected.length > 0) {
+      advisories.push(`s2_handoff_projected:${normalized.projected.slice(0, 8).join(',')}${normalized.projected.length > 8 ? `…(+${normalized.projected.length - 8})` : ''}`);
     }
     trace.push({ name: 'beat_director', ms: performance.now() - tS2 });
   }

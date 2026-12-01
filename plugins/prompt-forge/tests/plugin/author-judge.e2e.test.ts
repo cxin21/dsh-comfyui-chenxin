@@ -56,7 +56,9 @@ describe('Anima pack auditor and feedback-store contracts', () => {
     });
 
     expect(roles).toEqual(['writer', 'auditor']);
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：writer 产物带 critical 门（nl_tag_overlap/tag_budget）+ 兜底 → 判决如实落账，
+    // 旧契约 ok=true 是「有产物=可用」的谎报；auditor pass 与 result 照旧随行
+    expect(outcome.ok).toBe(false);
     expect(outcome.authorRecord?.topLevel?.auditor).toMatchObject({ verdict: 'pass', findings: [] });
     expect(outcome.authorRecord?.stage.result).toMatchObject({ positive: expect.any(String), negative: expect.any(String) });
     expect(outcome.authorRecord?.stage.judgeFeedback).toEqual([]);
@@ -87,7 +89,8 @@ describe('Anima pack auditor and feedback-store contracts', () => {
     expect(roles.filter((role) => role === 'auditor').length).toBeGreaterThanOrEqual(2);
     expect(roles.filter((role) => role === 'repairer').length).toBeGreaterThanOrEqual(1);
     expect(repairPrompts[0]).toContain('remove unsupported tag');
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：修复轮后机审 critical 仍在（repairer 返回同一产物）+ 兜底 → ok 不再谎报 true
+    expect(outcome.ok).toBe(false);
     expect(outcome.authorRecord?.repairRounds).toBeGreaterThan(0);
     expect(outcome.authorRecord?.stage.result.positive).not.toBe('');
     expect(outcome.authorRecord?.topLevel?.auditor).toMatchObject({ verdict: 'pass' });

@@ -108,7 +108,8 @@ describe('compositing quality 三态（audit P3，agentic 管线）', () => {
   it('writer failure → fallback → quality=fallback', async () => {
     const outcome = await orchestrateCompositing(V0, 'safe', { search: SEARCH }, { minTags: 0 });
     expect(outcome.fallbackUsed).toBe(true);
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：兜底稿不再冒充成功（旧契约 ok=true）。
+    expect(outcome.ok).toBe(false);
     expect(outcome.quality).toBe('fallback');
   });
 });

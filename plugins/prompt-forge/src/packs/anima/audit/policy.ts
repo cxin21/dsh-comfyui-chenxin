@@ -12,6 +12,10 @@ export const RATING_NEGATIVE_ADDITIONS: Record<Rating, readonly string[]> = {
   explicit: ['child', 'loli', 'shota', 'toddler', 'kid', 'preteen'],
 };
 
+/** Tag order = weight order; single source shared by writer, repairer and auditor. */
+export const ANIMA_TAG_ORDER =
+  '人数 → 主体身份锚 → artist → 外观/服装 → 动作 → 表情 → 景别/视角 → 场景锚点 → 氛围';
+
 /** Single budget shared by writer, compiler, fallback and machine gates. */
 export const ANIMA_TAG_BUDGET = Object.freeze({ min: 20, max: 40, maxChars: 1200 });
 if (

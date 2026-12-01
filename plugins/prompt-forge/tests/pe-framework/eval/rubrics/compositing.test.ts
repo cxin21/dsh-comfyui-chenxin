@@ -12,7 +12,6 @@ const OUT: WriterOutput = {
   tags: [{ text: 'long hair', source_concept: 'S1.appearance' }],
   nl: 'She sits on the right third. Lantern light keeps her face exposed.',
   negative: [],
-  dropped_concepts: [],
 };
 const BP: SemanticBlueprint = {
   schema_version: 1,

@@ -15,7 +15,8 @@ import { getDialect } from '../../kernel/dialect/registry.js';
 import { orchestrateDirecting } from './pipeline/index.js';
 import type { DirectingDeps, DirectingInput } from './pipeline/index.js';
 import { readFile } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, basename } from 'node:path';
+import { createHopLog } from '../../kernel/team/hop-log.js';
 
 // 副作用：确保 h3 方言已注册
 import './dialect/index.js';
@@ -292,10 +293,45 @@ const h3Pack: ModelPack<H3Result> = {
     if (!hasScript) return failedPackOutcome('h3_input_missing', 'H3 prompt authoring requires script/input text or scenario/shots input');
 
     // Script requests use H3's hand-written directing lifecycle and preserve its retry/control-flow semantics.
-    const runnerFor = (roleId: string): ((taskText: string) => Promise<string>) | undefined =>
-      deps.runAgent && (deps.hasAgent?.(roleId) ?? true)
-        ? (taskText) => deps.runAgent!(roleId, taskText)
-        : undefined;
+    // 每一跳的正文落成盘上产物（front matter 与校验和由宿主算），board.md 逐跳记录——与 anima/krea2 同一份 artifact 契约。
+    const hopLog = deps.runDir
+      ? await createHopLog({ runDir: deps.runDir, run: basename(deps.runDir), pack: 'h3' })
+      : undefined;
+    const hopOf: Record<string, number> = {
+      'script-analyst': 1,
+      'beat-director': 2,
+      writer: 3,
+      'continuity-auditor': 4,
+      repairer: 5,
+    };
+    const rounds = new Map<string, number>();
+    const runnerFor = (roleId: string): ((taskText: string) => Promise<string>) | undefined => {
+      if (!deps.runAgent || !(deps.hasAgent?.(roleId) ?? true)) return undefined;
+      const hop = hopOf[roleId];
+      return async (taskText) => {
+        const startedAt = Date.now();
+        const round = (rounds.get(roleId) ?? 0) + 1;
+        rounds.set(roleId, round);
+        try {
+          const text = await deps.runAgent!(roleId, taskText);
+          if (hopLog && hop !== undefined) {
+            await hopLog.record({ hop, role: roleId, round, output: text, ms: Date.now() - startedAt });
+          }
+          return text;
+        } catch (error) {
+          if (hopLog && hop !== undefined) {
+            await hopLog.fail({
+              hop,
+              role: roleId,
+              round,
+              ms: Date.now() - startedAt,
+              reason: error instanceof Error ? error.message.slice(0, 160) : String(error),
+            });
+          }
+          throw error;
+        }
+      };
+    };
     const scriptAnalystRunner = runnerFor('script-analyst');
     const beatDirectorRunner = runnerFor('beat-director');
     const shotWriterRunner = runnerFor('writer');

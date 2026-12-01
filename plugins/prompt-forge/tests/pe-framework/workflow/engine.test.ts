@@ -394,6 +394,60 @@ describe('WorkflowEngine', () => {
     await expect(engine.runRole({ id: 'auditor', role: 'auditor', maxAttempts: 0 }, 'TASK')).rejects.toThrow(/stopReason=error/);
     expect(n).toBe(1);
   });
+
+  // ---------- 2026-12-01 不变式测试（I3 重试携带诊断 / I5 全局预算封顶） ----------
+
+  it('I3 重试携带诊断：第二次激活的 prompt 含上一轮失败 code+message，不再盲重掷', async () => {
+    resetTeammateNameSeqForTest();
+    const prompts: string[] = [];
+    let n = 0;
+    const ctx: FakeCtx = {
+      agent: { id: 'parent-1' },
+      subagents: {
+        startActivation: async (spec: unknown) => {
+          n += 1;
+          prompts.push((spec as { prompt: Array<{ text: string }> }).prompt[0].text);
+          if (n === 1) throw new Error('SubagentV2Runner 子代理未完成：stopReason=error');
+          return {
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'ok' }] }),
+            dispose: async () => {},
+          };
+        },
+      },
+    } as FakeCtx;
+    const engine = new WorkflowEngine({ ctx: asContext(ctx), parent: { id: 'parent-1' } });
+
+    await expect(engine.runRole({ id: 'auditor', role: 'auditor' }, 'BASE-TASK')).resolves.toBe('ok');
+    expect(n).toBe(2);
+    // 首轮无诊断
+    expect(prompts[0]).toBe('BASE-TASK');
+    // 第二轮带诊断：失败 code + message 前缀回喂，且原任务文本保留在头部
+    expect(prompts[1]).toContain('BASE-TASK');
+    expect(prompts[1]).toContain('【重试诊断（引擎）】');
+    expect(prompts[1]).toContain('llm_failed');
+    expect(prompts[1]).toContain('stopReason=error');
+    expect(prompts[1].indexOf('BASE-TASK')).toBeLessThan(prompts[1].indexOf('【重试诊断（引擎）】'));
+  });
+
+  it('I5 deadline 到点即停：不再启动新尝试，错误归类 budget_exhausted', async () => {
+    resetTeammateNameSeqForTest();
+    let n = 0;
+    const ctx: FakeCtx = {
+      agent: { id: 'parent-1' },
+      subagents: {
+        startActivation: async () => {
+          n += 1;
+          throw new Error('SubagentV2Runner 子代理未完成：stopReason=error');
+        },
+      },
+    } as FakeCtx;
+    const engine = new WorkflowEngine({ ctx: asContext(ctx), parent: { id: 'parent-1' }, deadlineAt: Date.now() - 1 });
+
+    await expect(engine.runRole({ id: 'auditor', role: 'auditor' }, 'TASK')).rejects.toThrow(/budget_exhausted|预算|budget/);
+    expect(n).toBe(0); // deadline 已过 → 一次都不启动
+    const node = engine.snapshot().nodes[0];
+    expect(node.ok).toBe(false);
+  });
 });
 
 describe('工作流守卫与注册表', () => {

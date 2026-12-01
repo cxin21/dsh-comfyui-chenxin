@@ -11,6 +11,7 @@
  * 加上 grants（能用什么）和 budget（能用多少）之后，它才成为一个**可调度单元**。
  */
 import type { GrantDeclaration, RoleId, SkillGrant, ToolGrant } from '../grants/types.js';
+import type { PackTeamPlan } from '../team/plan.js';
 import type { KnowledgeSpec, StylesSpec } from './knowledge-spec.js';
 
 /** 目标模型标识。与 `DialectContract.id` 同名同值。 */
@@ -248,6 +249,14 @@ export interface PackDeps {
   readonly hasAgent?: (roleId: string) => boolean;
   readonly signal?: AbortSignal;
   readonly trace?: (name: string, ms: number) => void;
+  /**
+   * 本次出稿的团队运行目录（设计稿 §3.1）。
+   *
+   * 一次 `prompt_author` 一个目录：产物 md、board.md、events.jsonl 全落在里面。
+   * 由宿主算好传入（`temp/prompt-forge/runs/<runId>/`）；缺省时走团队链的 pack
+   * 必须**直接失败**而不是自己造一个临时目录——不然产物会散落在没法回收的地方。
+   */
+  readonly runDir?: string;
   /** Generic host capabilities used by a pack's handwritten author lifecycle. */
   readonly author?: PackAuthorServices;
 }
@@ -300,6 +309,13 @@ export interface ModelPack<TResult = unknown> {
   /** 方言契约。P0 由 pack 从 dialect 注册表解析后注入。 */
   readonly dialect: DialectContract;
   readonly agents: AgentTeam;
+  /**
+   * 可选：该 pack 的团队跳表（设计稿 §2.2）。
+   *
+   * 拓扑按 pack 定——anima 五跳、h3 六跳、krea2 一跳。声明了 `team` 的 pack
+   * 走 `kernel/team` 的协调器；没有声明的 pack 保留自己手写的控制流。
+   */
+  readonly team?: PackTeamPlan;
   run(input: PackInput, deps: PackDeps): Promise<PackOutcome<TResult>>;
   /**
    * 可选：评审证据规格（§5.3 / §7：证据适配器归 pack）。

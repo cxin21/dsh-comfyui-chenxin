@@ -12,11 +12,10 @@ import type { ModelPack } from '../kernel/pack/types.js';
 import type { Target } from '../kernel/pack/types.js';
 import animaPack from '../packs/anima/pack.js';
 import h3Pack from '../packs/h3/pack.js';
-import sdPack from '../packs/sd/pack.js';
-import midjourneyPack from '../packs/midjourney/pack.js';
+import krea2Pack from '../packs/krea2/pack.js';
 
-/** 所有已装配的 pack。顺序即工具层枚举顺序。sd 为待归化占位（pending，不计入 ready）。 */
-export const PACKS: readonly ModelPack[] = [animaPack, h3Pack, sdPack, midjourneyPack];
+/** 所有已装配的 pack。顺序即工具层枚举顺序；三者均为 ready。 */
+export const PACKS: readonly ModelPack[] = [animaPack, h3Pack, krea2Pack];
 
 const BY_ID = new Map<Target, ModelPack>(PACKS.map((p) => [p.id, p]));
 
@@ -84,15 +83,19 @@ export function assertPacks(packs: readonly ModelPack[] = PACKS): void {
     if (typeof pack.run !== 'function') {
       throw new PackAssemblyError('missing_run', `pack ${pack.id} 缺少 run()`);
     }
-    // §9 加载期自检：pack 可选声明资源/适配器校验，必须在任何工具注册前执行。
-    // 失败统一归一为 PackAssemblyError，避免把宿主看到的裸 Error 与装配错误混在一起。
-    if (typeof pack.assertReady === 'function') {
-      try {
-        pack.assertReady();
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        throw new PackAssemblyError('pack_assert_ready_failed', `pack ${pack.id} 自检失败：${detail}`);
-      }
+  }
+
+  // §9 加载期自检独立成第二轮：结构不变式（id / 方言 / 角色 / run）必须先全部通过，
+  // 再碰资源。否则某个 pack 的资源缺失（如知识快照尚未下载）会先抛 assertReady 错误，
+  // 把「注册表里有重复 id」这类结构错误盖掉——症状离根因更远，正是本函数要防的事。
+  // 失败统一归一为 PackAssemblyError，避免把宿主看到的裸 Error 与装配错误混在一起。
+  for (const pack of packs) {
+    if (typeof pack.assertReady !== 'function') continue;
+    try {
+      pack.assertReady();
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new PackAssemblyError('pack_assert_ready_failed', `pack ${pack.id} 自检失败：${detail}`);
     }
   }
 }

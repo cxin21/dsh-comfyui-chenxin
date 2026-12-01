@@ -7,6 +7,8 @@
 import { buildTaskText } from '../../../../kernel/llm/task-text.js';
 import { extractFirstJsonObject } from '../../../../kernel/llm/json-extract.js';
 import { prunePatchPaths, COMPOSITING_SET_ALLOWED, COMPOSITING_ADDITIONS_ALLOWED } from '../../../../kernel/enrichment/engine.js';
+import { artDirectionCardOf } from '../../../../kernel/enrich/art-direction.js';
+import type { ArtDirectionField } from '../../../../kernel/enrich/art-direction.js';
 import type { SemanticBlueprint } from '../../../../kernel/store/blueprint-semantic-schema.js';
 import type { ArtDirectionRecommendation } from '../../../../kernel/enrichment/art-direction-apply.js';
 import { CallerCancelledError } from '../../../../kernel/llm/cancel.js';
@@ -16,14 +18,15 @@ export const ENRICH_SEMANTIC_PERSONA = `角色：你是画面美学扩展引擎�
 
 【绝对禁令】
 1. 不得改变 subjects 的身份/人数/服装语义、core.concept 指代——你是补光的人，不是改剧本的人。
-2. 输出中不得出现任何 Danbooru tag 形式的词（snake_case、1girl、@artist、score_9 等）。
+2. 字段值里不得出现任何 Danbooru tag 形式的词（snake_case、1girl、@artist、score_9 等）；本契约的键名（set/additions/core/scene/lighting_idea/style_hints 等）不受此限。
 3. 不得调用任何工具；不得做词库判断。
 
-【美学扩展清单（逐维度自查后再输出）】
-- 光影：光源写成场景物件（lantern/corridor/moonless sky glow），并写明人物曝光（face clearly exposed / no silhouette）
-- 色彩：一个主色 + ≤2 辅色，写明冷暖谁主导（如 warm amber dominant against cool blue dusk）
-- 质感/氛围：材质词 + 粒子词各 ≤2（mist/dust/petals）
-- 构图细节：视线引导/前景层次（不与已有 composition 字段重复）
+【美学扩展清单（每维写清落点再输出）】
+- 光影 → set.core.scene.lighting_idea：光源写成场景物件（lantern/corridor/moonless sky glow），并写明人物曝光（face clearly exposed / no silhouette）
+- 色彩 → additions.core.style_hints：一个主色 + ≤2 辅色，写明冷暖谁主导（如 warm amber dominant against cool blue dusk）
+- 质感/氛围 → additions.core.style_hints 或并入 additions.mood：材质词 + 粒子词各 ≤2（mist/dust/petals）；不得写进 composition 或 lighting_idea
+- 构图细节 → set.composition：视线引导/前景层次（不与已有 composition 字段重复）
+- 不许动：subjects / core.concept / core.scene 的 environment、time_of_day、weather
 
 【信息密度基准（few-shot——patch 的粒度即目标形态）】
 输入 v0.mood = "nocturnal" →
@@ -126,7 +129,11 @@ export function buildEnrichPrompt(v0: SemanticBlueprint, recommendations: readon
     ...(recommendations.length > 0
       ? [{ tag: 'recommendations', body: [
           '【调用方显式美学推荐（先验，不是硬性语义改写）】',
-          ...recommendations.map((item) => `- ${item.field}/${item.cardId}: ${item.reason}`),
+          ...recommendations.map((item) => {
+            const card = artDirectionCardOf(item.field as ArtDirectionField, item.cardId);
+            if (!card) return `- ${item.field}/${item.cardId}: ${item.reason}`;
+            return `- ${item.field}/${item.cardId}（${card.name}）：${item.reason}；可用美学词：${card.tags.join(' / ')}`;
+          }),
           '仅在允许的 mood、composition 或 core.style_hints patch 中吸收，不改变主体身份、人数与用户原意。',
         ].join('\\n') }]
       : []),

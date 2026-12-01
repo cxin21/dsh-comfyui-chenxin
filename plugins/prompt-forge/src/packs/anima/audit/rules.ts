@@ -8,7 +8,7 @@
 import type { WriterOutput } from '../agents/writer/index.js';
 import { assemblePositive } from '../pipeline/fallback.js';
 import type { SemanticBlueprint } from '../../../kernel/store/blueprint-semantic-schema.js';
-import { detectTagForm } from '../../../kernel/store/blueprint-semantic-schema.js';
+import { detectTagForm, isEnumLeafPath } from '../../../kernel/store/blueprint-semantic-schema.js';
 import { LIGHTING_BAN, FRAMING_MISMATCH, MUTUAL_EXCLUSIONS } from '../dialect/index.js';
 
 export type Rating = 'safe' | 'sensitive' | 'explicit';
@@ -37,7 +37,7 @@ import { ANIMA_TAG_BUDGET, RATING_SEEDS } from './policy.js';
 const MIN_TAGS = ANIMA_TAG_BUDGET.min;
 const MAX_TAGS = ANIMA_TAG_BUDGET.max;
 const MAX_CHARS = ANIMA_TAG_BUDGET.maxChars;
-/** WRITER_RULES N4 的机器镜像：NL 尾句数上限（2-4 句，取上界）。 */
+/** WRITER_RULES N3 的机器镜像：NL 尾句数上限（2-4 句，取上界）。 */
 export const NL_MAX_SENTENCES = 4;
 const OVERLAP_THRESHOLD = 0.85;
 
@@ -129,7 +129,7 @@ export function auditCompositing(out: WriterOutput, bp: SemanticBlueprint, opts:
     push(
       'nl_sentence_budget',
       'critical',
-      `NL tail has ${sentences.length} sentences > ${NL_MAX_SENTENCES} (N4: 2-4 English sentences); required_fix: compress to the four permitted info classes (composition ratio / light source + exposure / unverifiable concepts / color hierarchy)`,
+      `NL tail has ${sentences.length} sentences > ${NL_MAX_SENTENCES} (N3: 2-4 English sentences); required_fix: compress to the four permitted info classes (composition ratio / light source + exposure / unverifiable concepts / color hierarchy)`,
     );
   }
 
@@ -163,11 +163,13 @@ export function auditCompositing(out: WriterOutput, bp: SemanticBlueprint, opts:
 
   // tag_in_blueprint：V1 蓝图文本字段零 tag 形态（D3；S1 解析层同款谓词）。
   // verbatim_constraints 不参与扫描——用户原文（如 ChenXin-01）合法含连字标识（2026-11-24）。
+  // 2026-12-01 I2 类型分派：枚举叶子（grading_look/direction/dof/rule…）由枚举表保证合法，
+  // 扫描跳过——修「teal_orange / three_quarter 等合法 snake_case 枚举被误判 tag 形态」。
   const bpPaths: string[] = [];
   const scan = (node: unknown, path: string): void => {
     if (path === 'verbatim_constraints') return;
     if (typeof node === 'string') {
-      if (detectTagForm(node)) bpPaths.push(path || '(root)');
+      if (!isEnumLeafPath(path) && detectTagForm(node)) bpPaths.push(path || '(root)');
       return;
     }
     if (Array.isArray(node)) {

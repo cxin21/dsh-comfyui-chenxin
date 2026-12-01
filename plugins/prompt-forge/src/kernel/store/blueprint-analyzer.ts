@@ -15,7 +15,7 @@
 import { complete } from '../../llm/complete.js';
 import type { Context } from '@deepseek-ai/cordis';
 import { validateBlueprint, type BlueprintMedia, type BlueprintV1 } from './blueprint-schema.js';
-import { validateSemanticBlueprint, detectTagForm, type SemanticBlueprint } from './blueprint-semantic-schema.js';
+import { validateSemanticBlueprint, detectTagForm, isEnumLeafPath, type SemanticBlueprint } from './blueprint-semantic-schema.js';
 import { checkFidelity } from '../aesthetics/check.js';
 
 
@@ -228,7 +228,9 @@ export function parseSemanticBlueprint(text: string): { semantic: SemanticBluepr
   const paths: string[] = [];
   const scan = (node: unknown, path: string): void => {
     if (typeof node === 'string') {
-      if (detectTagForm(node)) paths.push(path || '(root)');
+      // 2026-12-01 I2 类型分派：枚举叶子（direction/grading_look/dof/rule…）合法性已由
+      // 枚举表归一化保证，tag 形态扫描跳过；自由文本叶子照扫。修「teal_orange 被误杀」。
+      if (!isEnumLeafPath(path) && detectTagForm(node)) paths.push(path || '(root)');
       return;
     }
     if (Array.isArray(node)) {

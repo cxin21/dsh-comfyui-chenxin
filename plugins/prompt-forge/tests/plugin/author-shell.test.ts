@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerAuthorTool, setAuthorFeedbackDbPath } from '../../src/tools/prompt-author.js';
 import { getPack, listPacks, listReadyPacks } from '../../src/plugin/registry.js';
 import { RoleToolGuard } from '../../src/kernel/grants/enforce.js';
 import { getGeneration } from '../../src/kernel/store/feedback-store.js';
+import { getPresetRoot, setPresetRoot } from '../../src/kernel/resources/resolve.js';
 import h3Pack from '../../src/packs/h3/pack.js';
 import { stubCtx, runTool } from './helpers.js';
 
@@ -21,20 +22,18 @@ describe('prompt_author shell', () => {
     expect(value.next_action).toBe('manual');
   });
 
-  it('reports DIALECT_NOT_AVAILABLE for un-ported dialects (sd) with critical gate', async () => {
+  it('treats a removed pack id (sd) as an unknown target', async () => {
     const ctx = stubCtx();
     const v = JSON.parse(String(await runTool(ctx, registerAuthorTool(ctx as any, cfg), { input: 'x', target: 'sd' })));
     expect(v.ok).toBe(false);
-    expect(v.audit.passed).toBe(false);
-    expect(v.audit.gates[0].rule).toBe('dialect_not_available');
-    expect(v.audit.gates[0].severity).toBe('critical');
+    expect(v.audit.gates[0]).toMatchObject({ rule: 'dialect_not_available', severity: 'critical' });
   });
 
-  it('advertises every registered ready pack, including Midjourney, without hard-coded target assumptions', () => {
+  it('advertises every registered ready pack without hard-coded target assumptions', () => {
     const readyIds = listReadyPacks();
     const registeredReadyIds = listPacks().filter((pack) => pack.status === 'ready').map((pack) => pack.id);
     expect(readyIds).toEqual(registeredReadyIds);
-    expect(readyIds).toContain('midjourney');
+    expect(readyIds).toEqual(['anima', 'h3', 'krea2']);
     for (const id of readyIds) {
       expect(getPack(id)?.status).toBe('ready');
     }
@@ -44,9 +43,9 @@ describe('prompt_author shell', () => {
   });
 
   it('dispatches once to the selected ready pack and preserves the common envelope and generation record', async () => {
-    const pack = getPack('midjourney');
+    const pack = getPack('krea2');
     expect(pack?.status).toBe('ready');
-    if (!pack) throw new Error('Midjourney pack must be registered');
+    if (!pack) throw new Error('Krea 2 pack must be registered');
 
     const activation = vi.fn(async () => ({
       result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'A cinematic portrait of a red fox in a snowy forest, soft morning light, detailed fur' }] }),
@@ -61,6 +60,12 @@ describe('prompt_author shell', () => {
     const dbPath = join(dbDir, 'feedback.sqlite');
     const runSpy = vi.spyOn(pack, 'run');
     setAuthorFeedbackDbPath(dbPath);
+    // krea2 now runs through the team coordinator, which refuses to invent a run
+    // directory. Production sets the preset root when the plugin starts, so the
+    // test does the same instead of loosening the pack.
+    const presetRoot = await mkdtemp(join(tmpdir(), 'prompt-shell-preset-'));
+    const previousPresetRoot = getPresetRoot();
+    setPresetRoot(presetRoot);
 
     try {
       const exec = {
@@ -74,9 +79,8 @@ describe('prompt_author shell', () => {
       const ctxWithRunner = ctx as typeof ctx & { agent: { id: string }; subagents: { startActivation: typeof activation } };
       const tool = registerAuthorTool(ctxWithRunner as any, cfg, guard);
       const raw = await runTool(ctxWithRunner as any, tool, {
-        target: 'midjourney',
+        target: 'krea2',
         input: 'Create a cinematic red fox portrait in a snowy forest',
-        options: { aspectRatio: '16:9', seed: 42 },
         rating: 'safe',
       }, exec);
       const report = JSON.parse(String(raw));
@@ -85,7 +89,6 @@ describe('prompt_author shell', () => {
       expect(runSpy.mock.calls[0][0]).toMatchObject({
         input: 'Create a cinematic red fox portrait in a snowy forest',
         rating: 'safe',
-        options: { aspectRatio: '16:9', seed: 42 },
       });
       expect(report.ok).toBe(true);
       expect(report.target_slot_hint).toBe('t2i.prompt');
@@ -99,15 +102,31 @@ describe('prompt_author shell', () => {
       const stored = getGeneration(dbPath, report.generation_id);
       expect(stored).toMatchObject({
         id: report.generation_id,
-        target: 'midjourney',
+        target: 'krea2',
         rating: 'safe',
         final_output: expect.stringContaining('A cinematic portrait of a red fox'),
       });
       expect(stored?.input_digest).toMatch(/^[a-f0-9]{64}$/);
+
+      // The prompt is no longer only a returned string: the writer's delivery is on
+      // disk with a checksum the host recomputed, and the board records the hop.
+      const runsDir = join(presetRoot, 'temp', 'prompt-forge', 'runs');
+      const runIds = await readdir(runsDir);
+      expect(runIds).toHaveLength(1);
+      const runDir = join(runsDir, runIds[0]);
+      const artifact = await readFile(join(runDir, 'hop-01-writer.md'), 'utf8');
+      expect(artifact).toContain('prompt-forge/artifact@1');
+      expect(artifact).toContain('## 交付物');
+      expect(artifact).toMatch(/checksum: sha256:[a-f0-9]{64}/);
+      const board = await readFile(join(runDir, 'board.md'), 'utf8');
+      expect(board).toContain('| 1 | writer |');
+      expect(board).toContain('accepted');
     } finally {
       runSpy.mockRestore();
       guard.dispose();
       setAuthorFeedbackDbPath(null);
+      setPresetRoot(previousPresetRoot);
+      await rm(presetRoot, { recursive: true, force: true });
       await rm(dbDir, { recursive: true, force: true });
     }
   });
@@ -139,9 +158,9 @@ describe('prompt_author shell', () => {
   });
 
   it('fails closed when a pack omits PackAuthorRecord and does not persist a generation', async () => {
-    const pack = getPack('midjourney');
+    const pack = getPack('krea2');
     expect(pack?.status).toBe('ready');
-    if (!pack) throw new Error('Midjourney pack must be registered');
+    if (!pack) throw new Error('Krea 2 pack must be registered');
     const runSpy = vi.spyOn(pack, 'run').mockResolvedValue({
       ok: true,
       result: { text: 'untrusted test fixture' },
@@ -156,13 +175,13 @@ describe('prompt_author shell', () => {
     setAuthorFeedbackDbPath(dbPath);
     try {
       const raw = await runTool(ctx, registerAuthorTool(ctx as any, cfg, guard), {
-        target: 'midjourney', input: 'Test prompt with missing contract record',
+        target: 'krea2', input: 'Test prompt with missing contract record',
       });
       const report = JSON.parse(String(raw));
       expect(runSpy).toHaveBeenCalledTimes(1);
       expect(report.ok).toBe(false);
       expect(report.audit.gates).toEqual(expect.arrayContaining([
-        expect.objectContaining({ rule: 'pack_execution_failed', detail: 'pack_author_record_missing:midjourney' }),
+        expect.objectContaining({ rule: 'pack_execution_failed', detail: 'pack_author_record_missing:krea2' }),
       ]));
       expect(getGeneration(dbPath, report.generation_id)).toBeUndefined();
     } finally {

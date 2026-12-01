@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -140,6 +140,32 @@ describe('H3 pack lifecycle routing and artifact projection', () => {
     expect(roles).toContain('continuity-auditor')
     expect(result.ok).toBe(true)
   })
+
+  it('records every role hop on disk when the host provides a run directory', async () => {
+    const runDir = await mkdtemp(join(tmpdir(), 'h3-runs-'));
+    try {
+      const result = await h3Pack.run({ input: 'A short script', script: 'A short script', stage: 't2va', judgeMode: 'fast' }, directingDeps({ runDir }));
+
+      expect(result.status).toBe('completed');
+      const analyst = await readFile(join(runDir, 'hop-01-script-analyst.md'), 'utf8');
+      expect(analyst).toContain('role: script-analyst');
+      const director = await readFile(join(runDir, 'hop-02-beat-director.md'), 'utf8');
+      expect(director).toContain('role: beat-director');
+      const writer = await readFile(join(runDir, 'hop-03-writer.md'), 'utf8');
+      expect(writer).toContain('role: writer');
+      expect(writer).toContain('## 交付物');
+      expect(writer).toMatch(/checksum: sha256:[a-f0-9]{64}/);
+      const auditor = await readFile(join(runDir, 'hop-04-continuity-auditor.md'), 'utf8');
+      expect(auditor).toContain('role: continuity-auditor');
+      const board = await readFile(join(runDir, 'board.md'), 'utf8');
+      expect(board).toContain('| 1 | script-analyst |');
+      expect(board).toContain('| 2 | beat-director |');
+      expect(board).toContain('| 3 | writer |');
+      expect(board).toContain('| 4 | continuity-auditor |');
+    } finally {
+      await rm(runDir, { recursive: true, force: true });
+    }
+  });
 
   it('resolves script file paths inside the H3 pack before directing', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'h3-script-'));

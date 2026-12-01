@@ -77,7 +77,7 @@ export function buildRolePrompt(input: BuildRolePromptInput): BuiltRolePrompt {
       [
         '<available_skills>',
         ...lazy,
-        '（以上技能当前只给了摘要。需要展开哪一个，就在你的输出里说明要展开的 skill 名称。）',
+        '（以上只列了名称与摘要，正文未注入，不可引用其中的细节。）',
         '</available_skills>',
       ].join('\n'),
     );
@@ -217,7 +217,7 @@ export class RoleToolGuard {
  *
  * 为什么需要这个变体：编排器（pack 的 pipeline）已经把 persona 拼进 taskText 了，
  * 引擎再拼一次 persona 会造成重复注入。引擎只负责**它自己能负责的那一半**——
- * 把该角色的 skill 段放到 taskText 前面；persona 由 pack 的编排器负责。
+ * 把该角色的 skill 段交给引擎，由引擎插到 `<task_persona>` 块之后；persona 由 pack 的编排器负责。
  *
  * 这样两个执行点各自有明确归属，不会出现「都以为对方在注入」的空档，
  * 也不会出现同一段 persona 出现两次。
@@ -249,7 +249,7 @@ export function buildSkillPreamble(
       [
         '<available_skills>',
         ...lazy,
-        '（以上技能当前只给了摘要。需要展开哪一个，就在你的输出里说明要展开的 skill 名称。）',
+        '（以上只列了名称与摘要，正文未注入，不可引用其中的细节。）',
         '</available_skills>',
       ].join('\n'),
     );

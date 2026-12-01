@@ -223,14 +223,14 @@ function buildPersona(rubric: DialectRubric, declaredRating?: Rating): string {
     '',
     ...(rubric.boundary ? [rubric.boundary, ''] : []),
     '打分要求：对上述每个维度各给一个 0-100 的维度分（dimensionScores，全维度必填）。',
+    ...(rubric.coverage ? [rubric.coverage, ''] : []),
     '证据契约：你是 one-shot 评审，没有工具执行权。每条 finding 附带 evidence 三键 {tool, query, result}',
     '作为「证据主张」——tool 从 user 段「可用证据工具」名单中选择，query 给出主进程应检索的串，',
-    'result 写你判断该查询应返回的证据摘要；主进程会逐条回查复核，无法核实的 finding 会被标注',
-    'evidenceUnverified 并降权处理。没有 evidence 的 finding 一律不要输出；标注「证据可选」的维度例外。',
-    '下游去向：你的 findings 会驱动修复轮（仅 blocker/high 进入修订指令）与终局裁决——verdict=pass放行；',
-    'needs_revision=触发一轮 LLM 修订后复审。误报会让无问题的产出空转一轮，漏报会让缺陷直达用户——',
-    '宁可少报、只报可辩护的实问题，不报风格偏好。',
-    '输出：只输出一个 JSON，直接输出裸 JSON（不要 markdown fence，不要解释），形状见 schema。',
+    'result 写你判断该查询应返回的证据摘要；主进程会逐条回查复核，核实不了的 finding 直接丢弃，',
+    '不会出现在修复清单里。没有 evidence 的 finding 一律不要输出；标注「证据可选」的维度例外。',
+    '下游去向：findings 驱动修复轮（仅 blocker/major 进入修订指令）与终局裁决——verdict=pass 放行，',
+    'needs_revision 触发一轮修订后复审。因此两条纪律分域：findings 只报可辩护的实问题（误报让无问题的',
+    '产出空转一轮），dimensionScores 与 verdict 则必须覆盖全部维度（漏判让缺陷直达用户）。',
   ];
   if (declaredRating !== undefined) lines.push(`当前内容分级：${declaredRating}——按评级中立条款评审。`);
   return lines.join('\n');
@@ -238,18 +238,19 @@ function buildPersona(rubric: DialectRubric, declaredRating?: Rating): string {
 
 function buildSchema(rubric: DialectRubric): string {
   const ids = rubric.dimensions.map((d) => JSON.stringify(d.id)).join(', ');
+  const tools = rubric.evidenceTools.length > 0 ? rubric.evidenceTools.join('|') : 'none';
   const dimScoreLines = rubric.dimensions.map((d) => `    ${JSON.stringify(d.id)}: 0-100`).join(',\n');
   return `{
   "verdict": "pass" | "needs_revision",
   "dimensionScores": {
 ${dimScoreLines}
   },
-  "findings": [
+  "findings": [   // 最多 8 条：按严重度取最要紧的，其余不要凑数
     {
       "severity": "blocker" | "major" | "minor",
       "dimension": ${ids},
       "problem": "问题描述",
-      "evidence": { "tool": "catalog|tokenizer|aesthetics", "query": "查询串", "result": "证据摘要" },
+      "evidence": { "tool": ${JSON.stringify(tools)}, "query": "查询串", "result": "证据摘要" },
       "requiredFix": "必须执行的修正"
     }
   ],
@@ -286,7 +287,6 @@ function buildRevisionPersona(declaredRating?: Rating): string {
     '本轮是修订稿复审：你不做全量重评、不打维度分，只做两件事：',
     '1. 逐条核对首轮 findings 是否已在修正稿中关闭；',
     '2. 对修订者提出的反驳逐条裁决是否成立（accepted=true 表示反驳成立，该 finding 视为被推翻）。',
-    '输出：只输出一个 JSON，直接输出裸 JSON（不要 markdown fence，不要解释），形状见 schema。',
   ];
   if (declaredRating !== undefined) lines.push(`当前内容分级：${declaredRating}——按评级中立条款评审。`);
   return lines.join('\n');
@@ -294,7 +294,6 @@ function buildRevisionPersona(declaredRating?: Rating): string {
 
 function buildRevisionSchema(): string {
   return `{
-  "verdict": "pass" | "needs_revision",
   "closedFindingIds": ["已关闭的首轮 finding id", ...],
   "unresolved": ["未关闭的首轮 finding id", ...],
   "rebuttalVerdicts": [{ "finding_id": "f1", "accepted": true, "reason": "裁决理由" }]
@@ -327,7 +326,6 @@ function parseRevisionOutcome(
 ): { closed: string[]; unresolved: string[]; rebuttals: RevisionRebuttal[] } | null {
   const obj = parseJsonLoose(raw);
   if (typeof obj !== 'object' || obj === null) return null;
-  if (obj.verdict !== 'pass' && obj.verdict !== 'needs_revision') return null;
   const isIdArr = (v: unknown): v is string[] =>
     Array.isArray(v) && v.every((x) => typeof x === 'string' && x.length > 0);
   if (!isIdArr(obj.closedFindingIds) || !isIdArr(obj.unresolved)) return null;

@@ -353,7 +353,7 @@ describe('judgeReview', () => {
         revInput({ provider: async () => rev({ closedFindingIds: [], unresolved: ['f1'] }) }),
       );
       expect(r1).toMatchObject({ verdict: 'needs_revision' });
-      // provider 自称 needs_revision + 全关闭 → 推导 pass
+      // verdict 已移出 revision 契约：多余键被忽略，全关闭 → 仍推导 pass
       const r2 = await judgeReview(revInput({ provider: async () => rev({ verdict: 'needs_revision' }) }));
       expect(r2).toMatchObject({ verdict: 'pass' });
     });
@@ -362,7 +362,6 @@ describe('judgeReview', () => {
       const bads: unknown[] = [
         'not json',
         { verdict: 'pass' }, // 缺三字段
-        { verdict: 'maybe', closedFindingIds: [], unresolved: [], rebuttalVerdicts: [] }, // verdict 非法
         { verdict: 'pass', closedFindingIds: 'f1', unresolved: [], rebuttalVerdicts: [] }, // 非数组
         { verdict: 'pass', closedFindingIds: [''], unresolved: [], rebuttalVerdicts: [] }, // 空 id
         {

@@ -1237,8 +1237,9 @@ export function registerAnimaDialect(): void {
     targetSlotHint: 't2i.prompt',
     rubric: ANIMA_RUBRIC,
     // M5-T2（D1，design §2.1）：意图形态 = 蓝图（默认路径蓝图形态迁移）。
-    // 回滚面：本行 form 改 'slots'（revert 单行）或运行时 env PM_AUTHOR_INTENT_FORM=slots（读取点
-    // 覆盖 + advisory，design §2.5 D8 双态）。persona/schema 保留（rollback 时 slots 直译原样可用）。
+    // 回滚面：本行 form 改 'slots'（revert 单行）。运行时 env 开关已随 D8 作废删除
+    // （design 2026-09-15-prompt-pipeline-redesign §D8），src 中不存在 PM_AUTHOR_INTENT_FORM 读取点。
+    // persona/schema 保留（rollback 时 slots 直译原样可用）。
     intent: {
       persona: ANIMA_PERSONA,
       schema: ANIMA_SCHEMA,

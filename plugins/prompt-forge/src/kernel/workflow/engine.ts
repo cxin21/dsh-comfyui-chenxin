@@ -54,6 +54,13 @@ export interface WorkflowEngineOptions {
    * 缺省 = 不注入（未接线的宿主保持旧行为）。
    */
   skillContentFor?: (pack: string, refs: readonly string[]) => ReadonlyMap<string, string>;
+  /**
+   * 2026-12-01 I5 全局预算（第一性原理不变式 5）：工作流硬截止（epoch ms）。
+   * 到点后引擎不再启动任何新尝试（在飞的一轮最多再溢出约一个 transport 超时窗），
+   * 错误码 `budget_exhausted`。杜绝「节点各自 300s × 无界轮次」的 91 分钟式无界跑。
+   * 预算台账（扣减顺序、剩余量）仍由编排器记账——引擎只执行截止。
+   */
+  deadlineAt?: number;
 }
 
 function classify(err: unknown, aborted: boolean): WorkflowNodeError {
@@ -135,9 +142,11 @@ export class WorkflowEngine {
    * 失败时**抛出**（编排器既有的错误处理语义不变），但 trace 一定留下。
    */
   async runRole(spec: WorkflowNodeSpec, taskText: string): Promise<string> {
-    const result = await this.run(spec, async ({ runner }) => {
+    const result = await this.run(spec, async ({ runner, retryNote }) => {
       if (!runner) throw new Error('角色节点没有可用执行器');
-      return runner(taskText);
+      // 2026-12-01 I3 重试携带诊断（不变式 3）：上一轮失败的 code+message 回喂给本轮，
+      // 让重试是有信息量的修正而非盲重掷。诊断缀在 taskText 尾部，persona/契约块不动。
+      return runner(retryNote ? `${taskText}\n\n${retryNote}` : taskText);
     });
     if (!result.ok) {
       const err = result.error ?? { code: 'unknown', message: '角色节点失败' };
@@ -152,7 +161,7 @@ export class WorkflowEngine {
    */
   async run<T>(
     spec: WorkflowNodeSpec,
-    fn: (ctx: { runner?: RoleRunner; executor: TransportKind | 'none' }) => Promise<T>,
+    fn: (ctx: { runner?: RoleRunner; executor: TransportKind | 'none'; retryNote?: string }) => Promise<T>,
   ): Promise<WorkflowNodeResult<T>> {
     const started = Date.now();
     // 重试预算：显式 maxAttempts 优先；未声明时 llm_failed 类错误额外给 DEFAULT_LLM_RETRIES 次机会
@@ -168,7 +177,20 @@ export class WorkflowEngine {
     let renameTries = 0;
 
     while (attempts < Math.max(maxAttempts, llmAttemptCeiling)) {
+      // 2026-12-01 I5：deadline 到点即停，不再启动新尝试（错误留 trace，编排器按 budget_exhausted 观察）
+      if (this.opts.deadlineAt !== undefined && Date.now() >= this.opts.deadlineAt) {
+        lastError = {
+          code: 'budget_exhausted',
+          message: `workflow budget exhausted at ${new Date(this.opts.deadlineAt).toISOString()}（节点 ${spec.id} 未再启动新尝试）`,
+        };
+        break;
+      }
       attempts += 1;
+      // 2026-12-01 I3：把上一轮 llm_failed 的诊断带给本轮节点体（首轮/非 llm_failed 无诊断）
+      const retryNote =
+        attempts > 1 && lastError?.code === 'llm_failed'
+          ? `【重试诊断（引擎）】第 ${attempts - 1} 次执行失败（${lastError.code}）：${String(lastError.message).slice(0, 300)}。请针对该失败调整输出后重交。`
+          : undefined;
       const resolved = this.resolveRunner(spec, reservedName);
       executor = resolved?.executor ?? 'none';
       if (!resolved) {
@@ -179,7 +201,7 @@ export class WorkflowEngine {
         break;
       }
       try {
-        const value = await fn({ runner: resolved.runner, executor: resolved.executor });
+        const value = await fn({ runner: resolved.runner, executor: resolved.executor, retryNote });
         const outcome: WorkflowNodeOutcome = {
           id: spec.id,
           role: spec.role,
@@ -312,8 +334,27 @@ export class WorkflowEngine {
     });
     if (!transport) return undefined;
     return {
-      runner: (taskText: string) => transport.run(preamble === '' ? taskText : `${preamble}\n\n${taskText}`),
+      runner: (taskText: string) => transport.run(injectSkillPreamble(taskText, preamble)),
       executor: transport.kind,
     };
   }
+}
+
+/**
+ * 把 skill 段插到 `<task_persona>` 块之后，而不是整个 taskText 之前。
+ *
+ * 为什么：taskText 的首块是 persona，模型先看到「我是谁」再看技能细则，角色定位
+ * 不会被技能正文挤到后面；同时 skill 段仍在该角色的 rules/数据/输出契约之前，
+ * 属于「角色 → 技能 → 规则 → 数据 → 契约」的阅读顺序。
+ *
+ * 找不到 persona 块时退回前置拼接——那种情况说明 pack 没有用 buildTaskText 的
+ * 标准块形态，保持旧行为比猜位置安全。
+ */
+function injectSkillPreamble(taskText: string, preamble: string): string {
+  if (preamble === '') return taskText;
+  const marker = '</task_persona>';
+  const at = taskText.indexOf(marker);
+  if (at === -1) return `${preamble}\n\n${taskText}`;
+  const end = at + marker.length;
+  return `${taskText.slice(0, end)}\n\n${preamble}${taskText.slice(end)}`;
 }

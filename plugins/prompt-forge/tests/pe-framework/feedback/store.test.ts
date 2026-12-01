@@ -74,7 +74,9 @@ describe('recordGeneration / getGeneration roundtrip', () => {
     });
     recordGeneration(p, g);
     const got = getGeneration(p, g.id);
-    expect(got).toEqual(g);
+    // 2026-12-01 ③：roundtrip 对齐。g 带 judge_verdict:'pass'，按存储边界不变式
+    // （行带任何判决 ⇒ judge_executed 为真），期望值是 true 不是 false。
+    expect(got).toEqual({ ...g, judge_executed: true });
   });
 
   it('omits optional fields → undefined on read-back', () => {
@@ -87,6 +89,31 @@ describe('recordGeneration / getGeneration roundtrip', () => {
     expect(got?.judge_verdict).toBeUndefined();
     expect(got?.debate_json).toBeUndefined();
     expect(got?.variant).toBeUndefined();
+  });
+
+  // ---------- 2026-12-01 ③ 审计判决落库（I1 记账保真）：三事实列写入与读回 ----------
+  it('③ auditor_verdict / judge_executed / status 写入读回', () => {
+    const p = dbPath('audit-facts');
+    // 判决落库：auditor needs_revision + judge_mode fast → judge_executed 必须 true（记事实，不记请求）
+    const gFail = gen({ judge_verdict: 'pass', auditor_verdict: 'needs_revision', status: 'degraded' });
+    recordGeneration(p, gFail);
+    const gotFail = getGeneration(p, gFail.id);
+    expect(gotFail?.auditor_verdict).toBe('needs_revision');
+    expect(gotFail?.status).toBe('degraded');
+    expect(gotFail?.judge_executed).toBe(true);
+
+    // auditor verdict pass 也算判决已执行
+    const gPass = gen({ auditor_verdict: 'pass', status: 'completed' });
+    recordGeneration(p, gPass);
+    expect(getGeneration(p, gPass.id)?.judge_executed).toBe(true);
+
+    // 无 auditor 无 judge → judge_executed=false（判决缺席如实记账）
+    const gNone = gen({ status: 'failed' });
+    recordGeneration(p, gNone);
+    const gotNone = getGeneration(p, gNone.id);
+    expect(gotNone?.judge_executed).toBe(false);
+    expect(gotNone?.auditor_verdict).toBeUndefined();
+    expect(gotNone?.status).toBe('failed');
   });
 
   it('unknown id → undefined', () => {
@@ -365,7 +392,8 @@ describe('enrich 列', () => {
     db.close();
     const g = gen({ enrich: 1 });
     expect(() => recordGeneration(p, g)).not.toThrow();
-    expect(getGeneration(p, g.id)).toEqual(g);
+    // 2026-12-01 ③：ALTER 自动补三事实列，judge_executed 读回默认 false
+    expect(getGeneration(p, g.id)).toEqual({ ...g, judge_executed: false });
   });
 });
 

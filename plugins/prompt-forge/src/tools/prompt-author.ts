@@ -49,7 +49,9 @@ import type { RoleToolGuard } from '../kernel/grants/enforce.js';
 const BLUEPRINT_SETTINGS_NS = 'prompt-forge-blueprints';
 const BLUEPRINT_LEGACY_SETTINGS_NS = 'prompt-master-blueprints';
 const blueprintScopeCache = new WeakMap<object, RepoSettingsScope | undefined>();
-const MAX_FEEDBACK_TEXT = 32_000;
+// 2026-12-01 ③记账保真：32_000 字符截断把 h3 storyboard 断在 19194 字符处（实测），
+// 质量回溯时拿不到完整成稿。提到 128K 字符；库侧 FINAL_OUTPUT_MAX（UTF-8 字节）同步放宽。
+const MAX_FEEDBACK_TEXT = 128_000;
 const PROJECT_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 
 export type AuthorIntentRequest = PackIntentRequest;
@@ -78,6 +80,8 @@ export interface AuthorArgs {
   blueprint_id?: string;
   judge_mode?: 'off' | 'fast' | 'strict';
   captain?: 'auto' | 'on' | 'off';
+  /** 2026-12-01 I5：工作流全局预算（ms），缺省按 pack（anima/krea2 900s、h3 1800s） */
+  budget_ms?: number;
   judgeRepair?: boolean;
   enrich?: boolean;
   outputLang?: 'en' | 'zh' | 'ja';
@@ -138,12 +142,19 @@ function recordGenerationSafe(args: {
   advisories: string[];
   enrich: 0 | 1;
   rating: Rating;
+  /** 2026-12-01 ③记账保真：本次出稿终态（completed/failed）——失败稿也落库，质量信号不再只记一半 */
+  status?: string;
+  /** auditor（管线内嵌 LLM 审计）终判 verdict；LLM judge 链（stage.judge）之外的第二个事实源 */
+  auditorVerdict?: string;
 }): void {
   try {
     const path = feedbackDbPath();
     if (!path) return;
     const judge = args.stage.judge;
     const hasVerdict = judge !== undefined && 'verdict' in judge;
+    // judge_executed 记事实不记请求：judge_mode 列是调用方的请求档位，这一列才回答
+    // 「本次有没有真的跑出 LLM 判决」（judge 链 verdict 或 auditor verdict 任一存在即算）。
+    const judgeExecuted = hasVerdict || args.auditorVerdict !== undefined;
     recordGeneration(path, {
       id: args.id,
       created_at: Date.now(),
@@ -157,6 +168,9 @@ function recordGenerationSafe(args: {
       repair_rounds: args.repairRounds,
       enrich: args.enrich,
       rating: args.rating,
+      ...(args.status !== undefined ? { status: args.status } : {}),
+      ...(args.auditorVerdict !== undefined ? { auditor_verdict: args.auditorVerdict } : {}),
+      judge_executed: judgeExecuted,
     });
   } catch {
     args.advisories.push('feedback_write_failed');
@@ -192,6 +206,28 @@ function blueprintSettingsScope(ctx: Context): RepoSettingsScope | undefined {
 function projectSlug(value: unknown): string {
   const normalized = String(value ?? '').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[.-]+|[.-]+$/g, '');
   return (normalized || 'untitled').slice(0, 80);
+}
+
+/**
+ * 2026-12-01 I6 命名空间（不变式 6）：默认产物目录按 generation_id 隔离。
+ * 无 generation_id 时回退 project 名；有 generation_id 时 `project-<genId>`，
+ * base 超 47 字符截短（suffix 恒保留，总长 ≤80 = PROJECT_SEGMENT 上限）。
+ * 抽成纯函数以便单测（并发互踩实证：h3 005/008 storyboard 互相覆盖）。
+ */
+export function artifactDirectoryName(project: unknown, generationId: string | undefined): string {
+  const base = projectSlug(project);
+  return generationId ? `${base.slice(0, 47)}-${generationId}` : base;
+}
+
+/**
+ * 团队产物目录（2026-12-01 AgentTeams 重写）：一次出稿一个目录，与 writeArtifacts 同源命名。
+ * 宿主先算好绝对路径再交给 pack——pack 不自己拼临时目录（否则产物散落、无法回收）。
+ * presetRoot 未就绪时返回 undefined，走团队链的 pack 会据此直接失败而不是伪造成功。
+ */
+function resolveRunDir(project: unknown, generationId: string | undefined): string | undefined {
+  const presetRoot = getPresetRoot();
+  if (!presetRoot || !isAbsolute(presetRoot)) return undefined;
+  return resolve(presetRoot, 'temp', 'prompt-forge', 'runs', artifactDirectoryName(project, generationId));
 }
 
 function isWithin(parent: string, candidate: string): boolean {
@@ -376,7 +412,12 @@ function buildAuthorServices(
         : undefined;
       return resolveCaptainPlan(runner, captainContext);
     },
-    writeArtifacts: createArtifactWriter(projectSlug(packInput.project)),
+    // 2026-12-01 I6 命名空间（不变式 6）：默认产物目录按 generation_id 隔离——
+    // 无 project 入参时不再共享 'untitled'（并发互踩实证：h3 005/008 storyboard 互相覆盖）。
+    // 传了 project 的调用仍以 project 为准（人工复用同一目录是显式意图）。
+    // 总长 ≤80（PROJECT_SEGMENT 上限）：suffix 恒保留（26 字符量级），base 超长时截短 base——
+    // 两个不同 generation 永不同目录，宁可同名 project 的目录前缀变短。
+    writeArtifacts: createArtifactWriter(artifactDirectoryName(packInput.project, packInput.generationId)),
     resolveRoute: route,
   };
 }
@@ -422,6 +463,7 @@ export function registerAuthorTool(
       enrich: { type: 'boolean', default: true, description: 'Whether pack-supported enrichment is enabled' },
       outputLang: { type: 'string', enum: ['en', 'zh', 'ja'], description: 'Preferred output language where supported' },
       art_direction: { type: 'object', additionalProperties: true, description: 'Pack-specific art direction selections' },
+      budget_ms: { type: 'number', description: 'Optional workflow budget in ms (I5 global deadline); pack defaults: anima 900000, h3 1800000, krea2 900000' },
     },
     output: {
       schema: { type: 'string', description: 'P1 Envelope JSON string' },
@@ -481,6 +523,15 @@ export function registerAuthorTool(
           if (missing.length > 0) throw new Error(`role_skill_content_unresolved:${pack.id}:${roleId}:${missing.join(',')}`);
         }
         const live = exec as unknown as ExecLike;
+        // 2026-12-01 I5 全局预算：deadline = 现在 + budget_ms（args 覆盖 > pack 缺省）。
+        // 缺省给足观测带宽（h3 单条 8.5 分钟 ≈ 510s，30 分钟封顶挡 91 分钟式无界跑；
+        // anima/krea2 15 分钟）。在飞尝试最多再溢出约一个 transport 超时窗（~300s）。
+        const budgetMs =
+          typeof args.budget_ms === 'number' && Number.isFinite(args.budget_ms) && args.budget_ms >= 60_000
+            ? args.budget_ms
+            : pack.id === 'h3'
+              ? 1_800_000
+              : 900_000;
         const workflow = new WorkflowEngine({
           ctx,
           resolveRoute: () => resolveRoute(live),
@@ -489,6 +540,7 @@ export function registerAuthorTool(
           grantsFor,
           roleToolGuard: activeRoleToolGuard,
           skillContentFor,
+          deadlineAt: Date.now() + budgetMs,
         });
         const hasAgent = (roleId: string) =>
           Boolean(pack.agents.roles[roleId]) && workflow.hasExecutor({ id: roleId, role: roleId });
@@ -506,6 +558,7 @@ export function registerAuthorTool(
           runAgent: runPackAgent,
           hasAgent,
           signal: exec.signal,
+          runDir: resolveRunDir(packInput.project, packInput.generationId),
           author,
         }));
         cancel.throwIfCancelled();
@@ -544,7 +597,13 @@ export function registerAuthorTool(
           ...(args.style_id ? { style: { id: args.style_id } } : {}),
           ...(status ? { status } : {}),
         };
-        if (status === 'completed') {
+        // 2026-12-01 ③记账保真：只要 pack 真跑过（authorRecord.stage 存在）就落库，
+        // 不再只记 completed——失败稿（如 h3 真审计失败）是质量信号的一半。
+        // auditor verdict 从 authorRecord.topLevel.auditor 取（此前从未进库）。
+        const authorTop = authorRecord?.topLevel as Record<string, unknown> | undefined;
+        const auditorOfRun = authorTop?.auditor as { verdict?: string } | undefined;
+        const auditorVerdict = typeof auditorOfRun?.verdict === 'string' ? auditorOfRun.verdict : undefined;
+        if (authorRecord?.stage) {
           recordGenerationSafe({
             id: generationId,
             target: pack.id,
@@ -556,6 +615,8 @@ export function registerAuthorTool(
             advisories: finalAdvisories,
             enrich: authorRecord?.enrich ?? 0,
             rating: resolved.rating,
+            status,
+            ...(auditorVerdict !== undefined ? { auditorVerdict } : {}),
           });
         }
         const nextAction = status === 'awaiting_approval'

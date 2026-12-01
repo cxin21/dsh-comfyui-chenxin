@@ -33,7 +33,7 @@ describe('model pack authoring end to end', () => {
 
     expect(runIntent).toHaveBeenCalledTimes(1);
     expect(runIntent.mock.calls[0]?.[0]).toMatchObject({ target: 'anima', compositingMode: true, blueprintExpectedMedia: 'image' });
-    expect(outcome.ok).toBe(true);
+    expect(outcome.ok).toBe(false); // 2026-12-01 I1：writer 缺席走兜底，兜底稿不再谎报 ok=true
     expect(outcome.authorRecord?.stage.targetSlotHint).toBe('t2i.prompt');
     expect(outcome.authorRecord?.stage.result).toMatchObject({ positive: expect.any(String), negative: expect.any(String) });
     expect(outcome.authorRecord?.stage.result.positive).toContain('safe');

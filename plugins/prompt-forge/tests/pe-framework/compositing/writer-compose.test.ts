@@ -63,10 +63,6 @@ describe('parseWriterOutput (agentic 管线契约)', () => {
   it('non-JSON → parse error', () => {
     expect(() => parseWriterOutput('no braces here')).toThrow(/非 JSON/);
   });
-  it('dropped_concepts 可缺省（A1：unresolved 出口已废除）', () => {
-    const r = parseWriterOutput(JSON.stringify(OUT));
-    expect(r.dropped_concepts).toBeUndefined();
-  });
 });
 
 describe('buildWriterPrompt (agentic：无 evidence 块 + 工具协议)', () => {
@@ -154,5 +150,38 @@ describe('deterministicCompose 预算合规（audit P2）', () => {
     let i = 0;
     const r = deterministicCompose(BP, () => CANON(i++ % 2 === 0 ? 'Long Hair' : 'long hair'));
     expect(r.tags).toHaveLength(1);
+  });
+});
+
+describe('assembleNegative · 分区序（global → style → subject）', () => {
+  const OUT_EMPTY = { tags: [], nl: '', negative: [] } as unknown as Parameters<typeof assembleNegative>[0];
+
+  it('模板底线排最前，global 次之，style 再之，subject 最后', () => {
+    const n = assembleNegative(OUT_EMPTY, {
+      global: ['g-word'],
+      style: ['s-word'],
+      subject: ['t-word'],
+    });
+    const gi = n.indexOf('g-word');
+    const si = n.indexOf('s-word');
+    const ti = n.indexOf('t-word');
+    expect(gi).toBeGreaterThan(0);
+    expect(si).toBeGreaterThan(gi);
+    expect(ti).toBeGreaterThan(si);
+  });
+
+  it('跨分区大小写去重，先到者保留', () => {
+    const n = assembleNegative(OUT_EMPTY, {
+      global: ['Blurry'],
+      style: ['blurry'],
+      subject: ['BLURRY'],
+    });
+    expect(n.match(/blurry/gi)?.length).toBe(1);
+  });
+
+  it('空分区不产生多余分隔符', () => {
+    const n = assembleNegative(OUT_EMPTY, {});
+    expect(n.startsWith(', ')).toBe(false);
+    expect(n.includes(', ,')).toBe(false);
   });
 });

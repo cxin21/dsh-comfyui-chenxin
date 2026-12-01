@@ -141,9 +141,19 @@ export function assembleEnvelope(
     gates: stage.gates,
     ...(stage.budget !== undefined ? { budget: stage.budget } : {}),
   };
+  // 2026-12-01 I1 result 保真：ok=false 也附加非空 result（半成品/兜底稿随行）。
+  // 消费方以 ok/audit.passed 判收，不再因一个布尔把产物整段丢掉
+  // （gen_1789521620450 事故：耗尽后 ok=false 且 result 被丢，违反 D7「不空手出稿」）。
+  // 空产物（空对象/null）不附——那时「保真」没有内容可保。
+  // 注：StageResult.result 类型是 Record<string, unknown>，无字符串分支；
+  // 「对象」判定天然覆盖它（Object.keys 空即视为空）。null 边界单独保留。
+  const resultIsEmpty =
+    stage.result === undefined ||
+    stage.result === null ||
+    (typeof stage.result === 'object' && Object.keys(stage.result).length === 0);
   const envelope: Record<string, unknown> = {
     ok: stage.ok,
-    ...(stage.ok ? { result: stage.result } : {}),
+    ...(resultIsEmpty ? {} : { result: stage.result }),
     audit,
     assumptions: stage.assumptions,
     // 2026-11-24：advisories 统一去重——compositing/blueprint/slots 各分支的 trail 与 stage.advisories

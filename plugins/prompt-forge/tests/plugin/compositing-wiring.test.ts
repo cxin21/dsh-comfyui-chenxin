@@ -45,8 +45,10 @@ describe('Anima pack compositing wiring', () => {
   it('uses deterministic composition when writer is unavailable and retains a nonempty fallback result', async () => {
     const outcome = await animaPack.run(packInput(), { author: { runIntent: async () => ({ semantic: semanticBlueprint, missing: [] }) } });
 
-    expect(outcome.ok).toBe(true);
-    expect(outcome.status).toBe('completed');
+    // 2026-12-01 I1：writer 缺席 → 兜底稿不再冒充成功（旧契约 ok=true）。
+    // status 是验收语义三态（awaiting_approval/completed/failed），兜底=验收未过=failed；result 照带
+    expect(outcome.ok).toBe(false);
+    expect(outcome.status).toBe('failed');
     expect(outcome.authorRecord?.topLevel).toMatchObject({ quality: 'fallback', fallbackUsed: true });
     expect(outcome.authorRecord?.stage.targetSlotHint).toBe('t2i.prompt');
     expect(outcome.result?.positive.trim().length).toBeGreaterThan(0);
@@ -69,7 +71,9 @@ describe('Anima pack compositing wiring', () => {
     const outcome = await animaPack.run(packInput({ enrich: false }), deps);
     const request = requests[0];
 
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：本测试的 runAgent 对 writer 即 throw → 走兜底 → 兜底不再谎报 ok=true。
+    // 本测试的职责是校验 request 契约（target/blueprintMode/…），ok 期望随新契约更新。
+    expect(outcome.ok).toBe(false);
     expect(runIntent).toHaveBeenCalledTimes(1);
     expect(request).toMatchObject({
       target: 'anima',

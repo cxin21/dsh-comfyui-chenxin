@@ -122,7 +122,7 @@ describe('profile_list target filter (A18 derivation)', () => {
     expect(v.profiles.every((p: any) => ['sd_tags', 'danbooru_tags'].includes(p.outputFormat))).toBe(true);
   });
 
-  it('list target=mj includes only the profile explicitly associated by a ready pack', async () => {
+  it('list target=mj returns nothing once the Midjourney pack is gone', async () => {
     const ctx = stubCtx();
     const { scope } = makeScope();
     const v = JSON.parse(
@@ -133,8 +133,7 @@ describe('profile_list target filter (A18 derivation)', () => {
         }),
       ),
     );
-    expect(v.profiles.map((profile: any) => profile.id)).toEqual(['pe_train_midjourney']);
-    expect(v.profiles[0].target).toBe('mj');
+    expect(v.profiles).toEqual([]);
   });
 
   it('no-target returns all builtins (compat); list target=anima has 0 builtin (anima via custom tags)', async () => {
@@ -148,7 +147,7 @@ describe('profile_list target filter (A18 derivation)', () => {
     const all = JSON.parse(
       String(await runTool(ctx, registerProfileListTool(ctx as any, cfg, { scope } as any), { action: 'list' })),
     );
-    expect(all.profiles.length).toBe(56);
+    expect(all.profiles.length).toBe(55);
     const anima = JSON.parse(
       String(
         await runTool(ctx, registerProfileListTool(ctx as any, cfg, { scope } as any), {

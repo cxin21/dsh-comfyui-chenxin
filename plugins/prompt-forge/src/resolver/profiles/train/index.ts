@@ -44,16 +44,6 @@ const TRAIN_CAPTION_TYPE_DEFS = [
     domains: ALL_SUBJECT_DOMAIN_IDS,
   },
   {
-    id: 'pe_train_midjourney',
-    builtinKey: 'MidJourney',
-    name: 'MidJourney 提示词格式',
-    desc: '一行或极短一段 MidJourney 风格英文关键词与参数式短语。',
-    fmt: 'sd_tags',
-    sort: 30,
-    tags: ['MidJourney', '关键词', '训练'],
-    domains: ALL_SUBJECT_DOMAIN_IDS,
-  },
-  {
     id: 'pe_train_danbooru',
     builtinKey: 'Danbooru_tag_list',
     name: 'Danbooru 标签列表（动漫）',

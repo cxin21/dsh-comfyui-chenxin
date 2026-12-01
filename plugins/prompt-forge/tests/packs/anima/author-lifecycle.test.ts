@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import animaPack from '../../../src/packs/anima/pack.js';
 import { closeCatalog } from '../../../src/packs/anima/knowledge/catalog.js';
@@ -68,7 +71,8 @@ describe('Anima pack.run author lifecycle', () => {
     expect(requests[0]?.persona).toBe(animaPack.agents.roles.author?.persona);
     expect(requests[0]?.schema).toBeDefined();
     expect(requests[1]?.feedback).toContain('semantic schema');
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：writer 缺席走兜底 → 兜底稿不再谎报 ok=true；产物仍随行（positive 非空）
+    expect(outcome.ok).toBe(false);
     expect(outcome.result.positive).not.toBe('');
     expect(outcome.authorRecord?.stage.targetSlotHint).toBe('t2i.prompt');
     expect(outcome.authorRecord?.stage.advisories).toContain('writer_fallback_used');
@@ -165,10 +169,11 @@ describe('Anima pack.run author lifecycle', () => {
     }));
 
     expect(roles).toEqual(['writer', 'auditor']);
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：兜底稿 + auditor pass → 判决如实落账，但兜底稿不冒充成功
+    expect(outcome.ok).toBe(false);
     expect(outcome.authorRecord?.stage.result).toMatchObject({ positive: expect.any(String), negative: expect.any(String) });
     expect(outcome.authorRecord?.stage.gates).toEqual(outcome.gates);
-    expect(outcome.authorRecord?.topLevel).toMatchObject({ phase_status: 'completed', quality: 'fallback', fallbackUsed: true, auditor: { verdict: 'pass' } });
+    expect(outcome.authorRecord?.topLevel).toMatchObject({ phase_status: 'failed', quality: 'fallback', fallbackUsed: true, auditor: { verdict: 'pass' } });
     expect(outcome.authorRecord?.repairRounds).toBe(0);
   });
 
@@ -180,7 +185,9 @@ describe('Anima pack.run author lifecycle', () => {
     }));
 
     expect(saveBlueprint).toHaveBeenCalledWith('gen_persistence_case', expect.objectContaining({ media: 'image' }));
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：本用例 writer 缺席 → 兜底稿；persistence 失败不吞产物（positive 非空、advisory 在），
+    // 但兜底稿不再谎报 ok=true
+    expect(outcome.ok).toBe(false);
     expect(outcome.result.positive).not.toBe('');
     expect(outcome.advisories).toContain('blueprint_save_failed:settings store unavailable');
     expect(outcome.authorRecord?.topLevel).not.toHaveProperty('blueprint_id');
@@ -202,7 +209,8 @@ describe('Anima pack.run author lifecycle', () => {
     }));
 
     expect(runCaptain).not.toHaveBeenCalled();
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：本用例 writer 缺席 → 兜底稿不冒充成功
+    expect(outcome.ok).toBe(false);
     expect(outcome.authorRecord?.topLevel?.captain).toMatchObject({ source: 'fallback' });
   });
 
@@ -225,8 +233,38 @@ describe('Anima pack.run author lifecycle', () => {
     expect(loadBlueprint).toHaveBeenCalledWith('saved-blueprint');
     expect(analyzeBlueprintIncremental).toHaveBeenCalledWith(previous, 'a girl on a rooftop at dusk', undefined);
     expect(saveBlueprint).toHaveBeenCalledWith('saved-blueprint', expect.objectContaining({ media: 'image' }));
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：本用例 writer 缺席 → 兜底稿不冒充成功；蓝图链路断言不受影响
+    expect(outcome.ok).toBe(false);
     expect(outcome.authorRecord?.topLevel?.blueprint_id).toBe('saved-blueprint');
+  });
+
+  it('records every role hop on disk when the host provides a run directory', async () => {
+    const runDir = await mkdtemp(join(tmpdir(), 'forg-anima-hops-'));
+    try {
+      const runAgent = vi.fn(async (roleId: string) => {
+        if (roleId === 'writer') return writerOutput(canonicalAppearanceTags.slice(0, 25));
+        if (roleId === 'auditor') return JSON.stringify({ verdict: 'pass', findings: [] });
+        throw new Error(`unexpected role ${roleId}`);
+      });
+      await animaPack.run(input({ judgeMode: 'fast' }), deps({ runIntent: successIntent() }, {
+        runAgent,
+        hasAgent: (roleId) => roleId === 'writer' || roleId === 'auditor',
+        runDir,
+      }));
+
+      const writer = await readFile(join(runDir, 'hop-03-writer.md'), 'utf8');
+      expect(writer).toContain('## 交付物');
+      expect(writer).toContain('role: writer');
+      expect(writer).toMatch(/checksum: sha256:[a-f0-9]{64}/);
+      const auditor = await readFile(join(runDir, 'hop-04-auditor.md'), 'utf8');
+      expect(auditor).toContain('role: auditor');
+      expect(auditor).toContain('pass');
+      const board = await readFile(join(runDir, 'board.md'), 'utf8');
+      expect(board).toContain('| 3 | writer | 1 | ok |');
+      expect(board).toContain('| 4 | auditor | 1 | ok |');
+    } finally {
+      await rm(runDir, { recursive: true, force: true });
+    }
   });
 
   it('rethrows caller cancellation rather than converting it to a failed pack outcome', async () => {

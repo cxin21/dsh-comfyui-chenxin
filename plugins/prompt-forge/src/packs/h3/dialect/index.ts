@@ -33,6 +33,7 @@ import { H3_RUBRIC } from '../rubric.js';
 // 留在 h3 方言会让 kernel 反向依赖 h3 pack（§7 方向约束）。此处 re-export 保兼容。
 export { detectLanguage } from '../../../kernel/llm/detect-language.js';
 import { detectLanguage } from '../../../kernel/llm/detect-language.js';
+import { renderShotFrame, renderTransition, renderLighting } from '../../../kernel/store/blueprint-depth.js';
 // F3：中文标点也剥（用户输入结尾为中文句号/问号/叹号时，不应输出「推进。。」式双标点）
 const END_PUNCT = '.!?…。！？';
 
@@ -197,10 +198,20 @@ export function buildShotLines(request: StoryRequest, subjectLabelsMap?: Map<str
     const index = i + 1;
     let what = trimPunct(shot.what);
     what = applySubjectLabels(what, labels);
+    // 镜头字段化（§2.5）：景别/机位/焦段前缀 + 光线尾缀，全部来自结构化字段的确定性渲染。
+    // 三个渲染器在字段缺省时都返回空串，故既有 golden（不带这些字段）逐字节不变。
+    const frame = renderShotFrame(shot);
+    if (frame !== '') what = `${frame}, ${what}`;
+    const light = renderLighting(shot.lighting);
+    if (light !== '') what = `${what}, ${light}`;
     let body: string;
     const cut = times[i];
+    // transition:'none' = 与上一镜是同一段连续动作，不能写成新切点（§2.5 硬纪律 ②）。
+    const holds = renderTransition(shot.transition) === 'no cut';
     if (cut == null) {
       body = `[Shot ${index}] ${what}.`;
+    } else if (holds) {
+      body = `[Shot ${index}] At ${formatTimestamp(cut)}, the camera remains fixed on ${what}.`;
     } else {
       body = `[Shot ${index}] At ${formatTimestamp(cut)}, the camera cuts to ${what}.`;
     }

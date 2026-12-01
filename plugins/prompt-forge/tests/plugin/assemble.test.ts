@@ -26,14 +26,15 @@ describe('§9 装配校验', () => {
     expect(() => assemble()).not.toThrow();
   });
 
-  it('listPacks 含全部 pack（含 pending），listReadyPacks 只含 ready', () => {
+  it('listPacks 与 listReadyPacks 都只含三个 ready pack', () => {
     const all = listPacks();
-    expect(all.length).toBeGreaterThanOrEqual(3);
-    expect(all.map((p) => p.id)).toContain('sd');
+    expect(all.map((p) => p.id)).toEqual(['anima', 'h3', 'krea2']);
     expect(listReadyPacks()).toContain('anima');
     expect(listReadyPacks()).toContain('h3');
-    // sd 是 pending 占位，不得进 ready（否则工具层会以为它能出稿）
+    expect(listReadyPacks()).toContain('krea2');
+    // 已移除的 pack 不得再出现在任何清单里（否则工具层会以为它能出稿）
     expect(listReadyPacks()).not.toContain('sd');
+    expect(listReadyPacks()).not.toContain('midjourney');
   });
 
   it('getPack 未命中返回 undefined', () => {

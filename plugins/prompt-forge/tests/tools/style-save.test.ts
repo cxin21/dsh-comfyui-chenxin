@@ -29,7 +29,7 @@ const VALID_PRESET = {
   negative_hints: ['fixture negative'],
   artist_hints: [],
   artist_max: 3,
-  applies_to: ['anima', 'h3', 'sd'],
+  applies_to: ['anima', 'h3', 'krea2'],
   source: 'hand-authored',
 };
 
@@ -105,10 +105,10 @@ describe('style_save (M3 T2, spec §13)', () => {
     expect(out.path).toContain('style-presets');
     expect(out.presetCount).toBe(stylePresetCount() + 1);
   });
-  it('single-target pending pack is rejected before overlay write', async () => {
-    const pending = { ...VALID_PRESET, id: 'test_sd_pending', applies_to: ['sd'] };
-    await expect(runTool({} as never, def(), { preset: pending })).rejects.toThrow(/applies_to.*未装配或未就绪/);
-    expect(existsSync(join(root, 'assets', 'packs', 'sd', 'styles', `${pending.id}.json`))).toBe(false);
+  it('single-target unknown pack is rejected before overlay write', async () => {
+    const missing = { ...VALID_PRESET, id: 'test_sd_removed', applies_to: ['sd'] };
+    await expect(runTool({} as never, def(), { preset: missing })).rejects.toThrow(/applies_to.*未装配或未就绪/);
+    expect(existsSync(join(root, 'assets', 'packs', 'sd', 'styles', `${missing.id}.json`))).toBe(false);
   });
   it('single-target preset writes to that pack overlay; multi-target remains shared', async () => {
     const single = { ...VALID_PRESET, id: 'test_anima_overlay', applies_to: ['anima'] };

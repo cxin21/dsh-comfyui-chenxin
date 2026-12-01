@@ -13,7 +13,7 @@ export const ANIMA_RUBRIC: DialectRubric = {
       id: 'tag-order',
       weight: 0.1,
       instruction:
-        '检查 tag 顺序是否符合权重序：质量→人数→角色→画师→特征→动作→构图→背景。顺序错=minor，整体混乱=major。',
+        '检查 tag 顺序是否符合权重序：人数→主体身份→画师→外观/服装→动作→表情→景别/视角→场景→氛围。错位 ≤2 处=minor；≥3 处，或人数/身份/画师三类中有一类整体落到外观之后=major。',
     },
     {
       id: 'contradiction',
@@ -37,19 +37,19 @@ export const ANIMA_RUBRIC: DialectRubric = {
       id: 'composition',
       weight: 0.15,
       instruction:
-        '评构图设计（用 aesthetics 工具）：是否有唯一明确景别；景别与 tag 一致（close-up 不得残留鞋袜/全身 tag）；主体占比/布局/背景层级是否在 NL 说明。缺景别=minor；景别与内容矛盾=major；无任何布局描述=major。',
+        '评构图设计（用 aesthetics 工具）：是否有唯一明确景别；景别与 tag 一致（close-up 不得残留鞋袜/全身 tag）；主体占比/布局/背景层级是否在 NL 说明。缺景别=minor；close-up 稿残留鞋袜/全身 tag ≥1 个或全身稿出现特写专属 tag=major；NL 里 0 处布局描述=major。',
     },
     {
       id: 'lighting-color',
       weight: 0.15,
       instruction:
-        '评光影与色彩设计（用 aesthetics 工具）：光源是否写作场景物件且无光效禁词（sunlight/moonlight/rim light 等）；人物曝光是否明确；色彩是否有主次（一个主色+≤2 辅助）。出现禁用光效词=major；无光源描述=minor；色彩堆叠无主次=major。',
+        '评光影与色彩设计（用 aesthetics 工具）：光源是否写作场景物件且无光效禁词（sunlight/moonlight/rim light 等）；人物曝光是否明确；色彩是否有主次（一个主色+≤2 辅助）。禁用光效词 ≥1 个=major；无光源描述=minor；主色 ≥3 个且无主次区分=major。',
     },
     {
       id: 'aesthetic-vocabulary',
       weight: 0.15,
       instruction:
-        '评词表信息密度（用 aesthetics 工具）：抽象词（beautiful/cinematic 等）占比过高=major；多词自造短语未拆原子 tag=major；正面具体化建议写进 requiredFix。',
+        '评词表信息密度（用 aesthetics 工具）：抽象词（beautiful/cinematic 等）≥3 个或占到 tag 总数 1/3=major；自造多词短语未拆原子 tag ≥1 个=major；正面具体化建议写进 requiredFix。',
     },
   ],
   severityRules: 'blocker=出图必然错误或严重偏离；major=明显降低质量但不致命；minor=可改进瑕疵。',

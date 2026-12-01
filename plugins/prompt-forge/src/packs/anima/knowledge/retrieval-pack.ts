@@ -106,13 +106,17 @@ export function extractConcepts(bp: SemanticBlueprint): Array<{ concept: string;
     if (v.trim()) pushFragments(`core.scene.${k}`, v);
   }
   for (const s of bp.subjects) {
-    for (const [k, v] of Object.entries(s) as Array<[string, string]>) {
+    for (const [k, v] of Object.entries(s as unknown as Record<string, unknown>)) {
       if (k === 'id' || k === 'count') continue;
+      // 蓝图纵深 v2 起 subjects 可带 material 对象——非字符串项不是检索片段，跳过
+      if (typeof v !== 'string') continue;
       // 概念路径按主体 id（spec §5："S1.appearance"），与 writer source_concept（T2）对齐
       if (v.trim()) pushFragments(`${s.id}.${k}`, v);
     }
   }
-  for (const [k, v] of Object.entries(bp.composition)) {
+  for (const [k, v] of Object.entries(bp.composition as Record<string, unknown>)) {
+    // composition.camera / anchors 是结构化对象与数组，不进检索片段（文本面由渲染层负责）
+    if (typeof v !== 'string') continue;
     if (v.trim()) pushFragments(`composition.${k}`, v);
   }
   if (bp.mood.trim()) pushFragments('mood', bp.mood);

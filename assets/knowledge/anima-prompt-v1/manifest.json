@@ -2,7 +2,7 @@
   "content_filters": false,
   "output": {
     "path": "tag-catalog.sqlite",
-    "checksum": "889572a45e477b78c5a7e05e4929348c9f4ef214bff6143de6fe80b071d5fe06"
+    "checksum": "e263cfc7a564de0c34001c0503b6ddc9de436c6dd72b30fd62a2f0db7a64106e"
   },
   "source": {
     "path": "tags.sqlite",

@@ -9,6 +9,7 @@ import type { WriterOutput, WriterTag } from '../agents/writer/index.js';
 import { extractConcepts } from '../knowledge/retrieval-pack.js';
 import { RATING_SEEDS, ANIMA_TAG_BUDGET } from '../audit/policy.js';
 import type { SemanticBlueprint } from '../../../kernel/store/blueprint-semantic-schema.js';
+import type { DepthRender } from '../../../kernel/store/blueprint-depth.js';
 
 export type Rating = 'safe' | 'sensitive' | 'explicit';
 
@@ -19,7 +20,13 @@ export const NL_CHAR_BUDGET = 600;
 export const TAG_CHAR_BUDGET = 560;
 const MAX_FALLBACK_TAGS = ANIMA_TAG_BUDGET.max;
 
-/** 负面模板（spec §7：quality 系列 + 分级守卫；现行 policy 词表沿用） */
+/**
+ * 负面模板（spec §7：quality 系列 + 分级守卫；现行 policy 词表沿用）。
+ *
+ * 2026-11-30 blueprint-depth-v2：`chromatic aberration` 已移出全局模板——它不属于
+ * 「任何图都不要」的硬底线（高质量渲染里它是正常镜头语言），只在风格预设显式要求
+ * 抑制时经 `negative.style` 分区进入。全局模板只保留 quality 系列 + 分级守卫。
+ */
 export const NEGATIVE_TEMPLATE = [
   'worst quality',
   'low quality',
@@ -29,7 +36,6 @@ export const NEGATIVE_TEMPLATE = [
   'artist name',
   'blurry',
   'jpeg artifacts',
-  'chromatic aberration',
   'child',
   'loli',
   'shota',
@@ -45,15 +51,38 @@ export function assemblePositive(out: WriterOutput, rating: Rating): string {
   return parts.join(', ');
 }
 
-export function assembleNegative(out: WriterOutput): string {
+/** 负面分区（blueprint-depth-v2 §2.4）：global 硬底线 → style 预设负向 → subject 主体负向 */
+export interface NegativeZones {
+  /** 蓝图显式请求的全局负向（cap 6）；排在硬底线模板之后、风格负向之前 */
+  global?: string[];
+  /** 风格预设自带的 negative_hints（cap 4，由 resolveStyle 截断） */
+  style?: string[];
+  /** 主体侧负向（cap 4） */
+  subject?: string[];
+}
+
+/**
+ * 负面按分区序拼装并全局去重。
+ *
+ * 为什么分区：全部拍平后「哪些词是底线、哪些是这一张图的风格要求」就不可追溯了；
+ * 分区保持来源可见，拼接顺序 global→style→subject 也让底线永远排在最前（模型对前列更敏感）。
+ */
+export function assembleNegative(out: WriterOutput, zones: NegativeZones = {}): string {
   const seen = new Set<string>();
   const parts: string[] = [];
-  for (const n of [...NEGATIVE_TEMPLATE, ...out.negative]) {
-    const key = n.trim().toLowerCase();
-    if (key === '' || seen.has(key)) continue;
-    seen.add(key);
-    parts.push(n.trim());
-  }
+  const push = (items: readonly string[]): void => {
+    for (const n of items) {
+      const key = n.trim().toLowerCase();
+      if (key === '' || seen.has(key)) continue;
+      seen.add(key);
+      parts.push(n.trim());
+    }
+  };
+  push(NEGATIVE_TEMPLATE);
+  push(zones.global ?? []);
+  push(zones.style ?? []);
+  push(out.negative);
+  push(zones.subject ?? []);
   return parts.join(', ');
 }
 
@@ -71,7 +100,11 @@ export type FallbackSearch = (query: string) => FallbackHit[];
  * TAG_CHAR_BUDGET 累计裁剪 + 大小写去重（audit P2）；NL = 构图/光源/氛围模板句
  * （NL_CHAR_BUDGET=600 截断）。**无 unresolved 倾泻**——查不到的概念静默放弃。
  */
-export function deterministicCompose(bp: SemanticBlueprint, search: FallbackSearch): WriterOutput {
+export function deterministicCompose(
+  bp: SemanticBlueprint,
+  search: FallbackSearch,
+  depth?: DepthRender,
+): WriterOutput {
   const seenForms = new Set<string>();
   const tags: WriterTag[] = [];
   let usedChars = 0;
@@ -91,6 +124,9 @@ export function deterministicCompose(bp: SemanticBlueprint, search: FallbackSear
   }
 
   const sentences: string[] = [];
+  // blueprint-depth-v2：结构化纵深（光照/色板/镜头/质感/材质）排在最前——它比模板句信息密度高，
+  // 而 NL 只有 600 字符预算，排在后面会被截掉。
+  if (depth !== undefined && depth.nl !== '') sentences.push(`${depth.nl}.`);
   const comp = bp.composition;
   const framingBits = [comp.framing, comp.camera_angle, comp.placement].filter((s) => s.trim() !== '');
   if (framingBits.length > 0) sentences.push(`The scene is ${framingBits.join(', ')}.`);
@@ -119,6 +155,8 @@ export function deterministicCompose(bp: SemanticBlueprint, search: FallbackSear
   return {
     tags,
     nl,
-    negative: [...bp.negative_hints],
+    // style 分区的负向（预设自带）在此并入 blueprint 级负向；分区边界由调用方
+    // assembleNegative 的 zones 保留，这里只保证不丢词。
+    negative: [...bp.negative_hints, ...(depth?.negativeCandidates ?? [])],
   };
 }

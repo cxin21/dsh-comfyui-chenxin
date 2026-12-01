@@ -16,6 +16,8 @@ import { assemblePositive, assembleNegative, deterministicCompose, type Fallback
 import { buildAuditorPrompt, parseAuditorVerdict, type AuditorVerdict } from '../agents/auditor/index.js';
 import { buildRepairPrompt, parseRepairOutput } from '../agents/repairer/index.js';
 import type { SemanticBlueprint } from '../../../kernel/store/blueprint-semantic-schema.js';
+import { renderDepth, type DepthRender } from '../../../kernel/store/blueprint-depth.js';
+import type { StylePresetV2 } from '../../../kernel/styles/schema.js';
 import type { Rating } from '../../../kernel/types.js';
 import type { CaptainPlanV1 } from '../../../kernel/captain/plan.js';
 import type { ArtDirectionRecommendation } from '../../../kernel/enrichment/art-direction-apply.js';
@@ -32,7 +34,7 @@ export interface CompositingDeps {
   writerRunner?: (taskText: string) => Promise<string>;
   /** S4 审计 runner（pm-auditor 子代理，工具开放 catalog_search）；缺省 → 仅机器门（judge_mode=off 语义） */
   auditorRunner?: (taskText: string) => Promise<string>;
-  /** S5 修复 runner（pm-repairer 子代理，工具开放 catalog_search）；缺省 → 退化为 writer feedback 重入 */
+  /** S5 修复 runner（pm-repairer 子代理，工具开放 catalog_search）；缺省 → 记为 repair_unavailable:no_runner 并结束修复循环 */
   repairRunner?: (taskText: string) => Promise<string>;
   /** A5：tag 合法性直查（canonical/alias/artist 命中 = true）；缺省 → fabricated_tag 门跳过 */
   verifyTag?: (tag: string) => boolean;
@@ -42,6 +44,11 @@ export interface CompositingDeps {
   vectorSim?: (a: string, b: string) => number | undefined;
   /** 审计前预热向量缓存（嵌入异步而审计同步，故拆两半）；缺省 → sim 对未缓存对 undefined */
   vectorPrewarm?: (nl: string, tags: string[]) => Promise<void>;
+  /**
+   * 风格预设目录（blueprint-depth-v2 §2.3）：`core.style.preset_id` 的解析源。
+   * 缺省 → 预设解析恒 advisory `style_preset_unknown`，freeform 仍生效（fail-soft）。
+   */
+  stylePresets?: readonly StylePresetV2[];
 }
 
 export interface CompositingOutcome {
@@ -118,6 +125,11 @@ export async function orchestrateCompositing(
   const v1 = enriched.v1;
   trace.push({ name: 'semantic_enrich', ms: performance.now() - tEnrich });
 
+  // blueprint-depth-v2：结构化纵深确定性渲染（零 LLM）。放在 enrich 之后——扩写可能补
+  // style_hints，预设解析以终稿为准。advisory 一律透传，任何解析失败都不阻塞出稿（fail-soft）。
+  const depth: DepthRender = renderDepth(v1, deps.stylePresets ?? [], rating);
+  advisories.push(...depth.advisories);
+
   let corrections = 0;
   let writerOut: WriterOutput | undefined;
   let gates: CompositingGate[] = [];
@@ -135,7 +147,7 @@ export async function orchestrateCompositing(
       auditor = v;
       auditorFeedback = v.findings
         .filter((f) => f.severity === 'major' || f.severity === 'blocker')
-        .map((f) => `[${f.severity}] ${f.requiredFix}`);
+        .map((f) => `[${f.severity}/${f.dimension}] ${f.problem} → 修：${f.requiredFix}`);
     } catch (e) {
       rethrowIfCancelled(e);
       advisories.push(`auditor_skipped:${(e as Error).message.slice(0, 120)}`);
@@ -157,7 +169,7 @@ export async function orchestrateCompositing(
     let raw: string;
     try {
       raw = await repairRunner(
-        buildRepairPrompt({ bp: v1, draft: current, gateViolations, auditorFindings: auditorFeedback }),
+        buildRepairPrompt({ bp: v1, draft: current, round: corrections, maxRounds: maxCorrections, gateViolations, auditorFindings: auditorFeedback }),
       );
     } catch (e) {
       rethrowIfCancelled(e);
@@ -173,7 +185,7 @@ export async function orchestrateCompositing(
       advisories.push(`repair_parse_failed:${parseError.slice(0, 120)}`);
       try {
         const retryRaw = await repairRunner(
-          `${buildRepairPrompt({ bp: v1, draft: current, gateViolations, auditorFindings: auditorFeedback })}\n\n【重试（硬性）】上一轮修复输出违反输出契约（程序解析失败）：${parseError}\n重新输出：严格按 output_contract 输出裸 JSON 对象，不要任何解释或包裹文字。`,
+          `${buildRepairPrompt({ bp: v1, draft: current, round: corrections, maxRounds: maxCorrections, gateViolations, auditorFindings: auditorFeedback })}\n\n【重试（硬性）】上一轮修复输出违反输出契约（程序解析失败）：${parseError}\n重新输出：严格按 output_contract 输出裸 JSON 对象，不要任何解释或包裹文字。`,
         );
         writerOut = parseRepairOutput(retryRaw);
         advisories.push('repair_parse_retry:ok');
@@ -191,7 +203,7 @@ export async function orchestrateCompositing(
   const writerRun = deps.writerRunner;
   if (writerRun) {
     try {
-      raw = await writerRun(buildWriterPrompt(v1));
+      raw = await writerRun(buildWriterPrompt(v1, depth));
     } catch (e) {
       rethrowIfCancelled(e);
       advisories.push(`writer_failed:${(e as Error).message.slice(0, 120)}`);
@@ -211,7 +223,7 @@ export async function orchestrateCompositing(
       if (writerRun) {
         try {
           const retryRaw = await writerRun(
-            `${buildWriterPrompt(v1)}\n\n【重试（硬性）】上一轮输出违反输出契约（程序解析失败）：${parseError}\n重新输出：严格按 output_contract 输出裸 JSON 对象，不要任何解释或包裹文字。`,
+            `${buildWriterPrompt(v1, depth)}\n\n【重试（硬性）】上一轮的输出没能被程序解析成契约结构（这是解析失败，不是内容评审结论）：${parseError}\n保留上一轮已经做出的取舍，重新输出一次：严格按 output_contract 给出裸 JSON 对象，不要解释、不要 Markdown 包裹、不要前后缀文字。`,
           );
           writerOut = parseWriterOutput(retryRaw);
           parsedOk = true;
@@ -225,7 +237,7 @@ export async function orchestrateCompositing(
   }
   if (!parsedOk) {
     // D7 fail-open：确定性回退出稿，闭环终止
-    writerOut = deterministicCompose(v1, deps.search);
+    writerOut = deterministicCompose(v1, deps.search, depth);
     fallbackUsed = true;
     advisories.push('writer_fallback_used');
     await prewarmOverlap(writerOut);
@@ -259,29 +271,34 @@ export async function orchestrateCompositing(
   // 确定性回退出稿（真实会话 gen_1789521620450 实证：耗尽后 ok=false 且 result 被丢，违反 D7）
   const hasCritical = gates.some((g) => g.severity === 'critical');
   if (!fallbackUsed && hasCritical) {
-    writerOut = deterministicCompose(v1, deps.search);
+    writerOut = deterministicCompose(v1, deps.search, depth);
     fallbackUsed = true;
     advisories.push('writer_fallback_used');
     await prewarmOverlap(writerOut);
     gates = auditCompositing(writerOut, v1, auditOpts());
   }
 
-  // ok 语义（legacy P3 对齐）：确定性审计全过 → ok=true（auditor needs_revision 耗尽走 loop_exhausted
-  // advisory，不丢 result）；回退通道 fail-open 恒 ok=true（产品已出，故事在 advisories/gates 里）
+  // 2026-12-01 I1 兜底诚实化（第一性原理公理乙：保真或显式失败）——
+  // ok 从「有产物」改为「产物可用」的验收语义：兜底稿、含 critical 门、或 auditor 终判
+  // needs_revision 的稿子一律 ok=false。半成品仍随行（envelope 保 result + gates + advisories
+  // 全量可见），但不再让 fallbackUsed 短路验收——兜底稿的门值在上方已对真稿重审，真值上报。
   const finalWriterOut = writerOut as WriterOutput; // 循环不变式：break 前必已赋值（解析失败/耗尽走 fallback 分支）
-  const ok = fallbackUsed ? true : gates.every((g) => g.severity !== 'critical');
+  const ok = !fallbackUsed && gates.every((g) => g.severity !== 'critical') && auditor?.verdict !== 'needs_revision';
   const positive = assemblePositive(finalWriterOut, rating);
-  const negative = assembleNegative(finalWriterOut);
+  // 负面三分区（spec §2.4）：global 硬模板之后接蓝图 global，style 合并预设负向，
+  // subject 合并蓝图 subject 与旧版 negative_hints（向后兼容：旧蓝图没有 negative 对象）。
+  const negative = assembleNegative(finalWriterOut, {
+    style: [...(v1.core.style !== undefined ? depth.negativeCandidates : []), ...(v1.negative?.style ?? [])],
+    subject: [...(v1.negative?.subject ?? []), ...v1.negative_hints],
+    global: v1.negative?.global ?? [],
+  });
 
-  // 2026-11-24 根因④：quality 与 corrections 解耦——quality 只看客观状态：
-  // 回退=fallback；出稿管线走通且终态（无 critical 门 + auditor 未 needs_revision）=passed；
-  // 仍卡问题（loop_exhausted / auditor needs_revision 终态 / 无 runner）=degraded。
-  // corrections 计数保留在字段里供观测，不再影响 quality。
-  const terminalOk = !fallbackUsed && gates.every((g) => g.severity !== 'critical') && auditor?.verdict !== 'needs_revision';
-
+  // 2026-12-01 I1：quality 与 ok 同源（不再有独立 terminalOk 判据）——
+  // 回退=fallback；验收通过=passed；仍卡问题（loop_exhausted / auditor needs_revision 终态 /
+  // 无 runner 且无兜底可用）=degraded（此时 ok=false）。corrections 仍只在字段里供观测。
   return {
     ok,
-    quality: fallbackUsed ? 'fallback' : terminalOk ? 'passed' : 'degraded',
+    quality: fallbackUsed ? 'fallback' : ok ? 'passed' : 'degraded',
     positive,
     negative,
     gates,

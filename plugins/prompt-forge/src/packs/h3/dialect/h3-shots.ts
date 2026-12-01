@@ -59,6 +59,16 @@ export interface H3Shot {
     truncated?: boolean;
   };
   language?: string;
+  /**
+   * 镜头字段化（blueprint-depth-v2 §2.5）：把「机位参数」从 prose 里拆出来，编译时确定性投影进
+   * what 前缀（景别/机位/焦段）与尾（光线）。与 camera 分工：camera 是「摄影机回应 + 观看动机」，
+   * 这里是可枚举的机位锚。全部 optional，缺省时不产生任何文本（既有 golden 逐字节不变）。
+   */
+  shot_size?: string;
+  camera_angle?: string;
+  lens?: string | { focal_length_mm?: number };
+  lighting?: LightingField;
+  transition?: string;
 }
 
 /** 供 T7/E2E 消费的扁平输入形状（brief 接口） */
@@ -78,6 +88,7 @@ export interface H3ShotsInput {
 
 /* Reference 形状已下沉 kernel（kernel 契约不得依赖 pack 类型）；此处 re-export 保兼容。 */
 import type { Reference } from '../../../kernel/dialect/reference.js';
+import type { LightingField } from '../../../kernel/store/blueprint-semantic-schema.js';
 export type { Reference };
 
 export interface VideoReference {
@@ -138,6 +149,11 @@ function coerceShot(raw: unknown, index: number): H3Shot {
           'music',
           'dialogue',
           'language',
+          'shot_size',
+          'camera_angle',
+          'lens',
+          'lighting',
+          'transition',
         ].includes(k),
     )
     .sort();
@@ -198,7 +214,42 @@ function coerceShot(raw: unknown, index: number): H3Shot {
   }
   if (r['language'] != null) language = stringOf(r['language'], `${label}.language`);
   const duration = durationRaw != null ? (durationRaw as number) : undefined;
-  return { what, who, duration, camera, action, micro, carry, ambient, music, dialogue, language };
+  // 镜头字段化（§2.5）：枚举型字段只收非空字符串（非法枚举由渲染层 fail-soft 丢弃，不在契约层 fail-closed，
+  // 因为这是可选的表现力字段，拼错一个词不该让整份分镜失败）；lens 收字符串或 {focal_length_mm}。
+  const shot_size = r['shot_size'] != null ? stringOf(r['shot_size'], `${label}.shot_size`) : undefined;
+  const camera_angle = r['camera_angle'] != null ? stringOf(r['camera_angle'], `${label}.camera_angle`) : undefined;
+  const transition = r['transition'] != null ? stringOf(r['transition'], `${label}.transition`) : undefined;
+  let lens: string | { focal_length_mm?: number } | undefined;
+  if (r['lens'] != null) {
+    const l = r['lens'];
+    if (typeof l === 'string') {
+      lens = stringOf(l, `${label}.lens`);
+    } else if (typeof l === 'object' && !Array.isArray(l)) {
+      const fl = (l as Record<string, unknown>)['focal_length_mm'];
+      if (fl != null && (typeof fl !== 'number' || !Number.isFinite(fl) || fl <= 0)) {
+        throw new ContractError(`${label}.lens.focal_length_mm must be a positive number`);
+      }
+      lens = fl != null ? { focal_length_mm: fl as number } : {};
+    } else {
+      throw new ContractError(`${label}.lens must be a string like "85mm" or an object {focal_length_mm}`);
+    }
+  }
+  let lighting: LightingField | undefined;
+  if (r['lighting'] != null) {
+    const l = r['lighting'];
+    if (typeof l !== 'object' || Array.isArray(l)) {
+      throw new ContractError(`${label}.lighting must be an object (see core.lighting)`);
+    }
+    lighting = l as LightingField;
+  }
+  return {
+    what, who, duration, camera, action, micro, carry, ambient, music, dialogue, language,
+    ...(shot_size !== undefined ? { shot_size } : {}),
+    ...(camera_angle !== undefined ? { camera_angle } : {}),
+    ...(lens !== undefined ? { lens } : {}),
+    ...(lighting !== undefined ? { lighting } : {}),
+    ...(transition !== undefined ? { transition } : {}),
+  };
 }
 
 function coercePixels(width: unknown, height: unknown, label: string): [number, number] {

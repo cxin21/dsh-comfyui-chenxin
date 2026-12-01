@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { validateSemanticBlueprint, detectTagForm } from '../../../src/kernel/store/blueprint-semantic-schema.js';
+import {
+  validateSemanticBlueprint,
+  detectTagForm,
+  isEnumLeafPath,
+  type SemanticBlueprint,
+} from '../../../src/kernel/store/blueprint-semantic-schema.js';
 
 const GOOD = {
   schema_version: 1,
@@ -108,5 +113,47 @@ describe('detectTagForm (spec §3 D3)', () => {
   });
   it('flagged inside longer text', () => {
     expect(detectTagForm('she has long_hair and a hat')).toBe(true);
+  });
+});
+
+// ---------- 2026-12-01 I2 类型分派（不变式 2）：枚举叶子不再按 tag 词表误杀 ----------
+describe('isEnumLeafPath (I2 类型分派)', () => {
+  it('枚举叶子键返回 true，散文键返回 false', async () => {
+    const { isEnumLeafPath } = await import('../../../src/kernel/store/blueprint-semantic-schema.js');
+    expect(isEnumLeafPath('core.lighting.key.direction')).toBe(true);
+    expect(isEnumLeafPath('core.lighting.fill.direction')).toBe(true);
+    expect(isEnumLeafPath('core.palette.grading_look')).toBe(true);
+    expect(isEnumLeafPath('subjects.0.appearance')).toBe(false);
+    expect(isEnumLeafPath('core.scene.environment')).toBe(false);
+    expect(isEnumLeafPath('mood')).toBe(false);
+  });
+  it('validateSemanticBlueprint：direction:"left" 等枚举值不再被判 tag form', async () => {
+    const blueprint: SemanticBlueprint = {
+      schema_version: 1,
+      media: 'image',
+      core: {
+        concept: 'a girl on a rooftop at dusk',
+        scene: { environment: 'rooftop', time_of_day: 'dusk', weather: 'clear', lighting_idea: 'lantern light' },
+        style_hints: [],
+      },
+      subjects: [{ id: 'S1', count: 1, identity: 'a girl', appearance: 'long black hair', pose: 'standing', expression: 'soft smile' }],
+      composition: { framing: 'full body', camera_angle: 'eye level', placement: 'right third' },
+      mood: 'nocturnal',
+      negative_hints: [],
+    };
+    // 挂上带枚举值（合法英文方向词，形如单词非 tag）的叶子，验证不再误杀。
+    // 枚举合法值用 LightingDirection 真值（front/side_left 等）——曾经的 bug 就是把
+    // 合法枚举值当英文单词判成 tag form。这里额外验证非枚举词典路径仍走 tag 扫描。
+    const withEnum: SemanticBlueprint = {
+      ...blueprint,
+      core: { ...blueprint.core, lighting: { key: { direction: 'side_left' }, fill: { direction: 'side_right' } } },
+    };
+    const result = validateSemanticBlueprint(withEnum);
+    expect(result.ok).toBe(true);
+    // ValidateResult 联合类型：ok 分支守卫后才可读 missing
+    if (!result.ok) {
+      expect.unreachable('expected ok=true');
+    }
+    expect(result.missing.some((m) => String(m).includes('direction'))).toBe(false);
   });
 });

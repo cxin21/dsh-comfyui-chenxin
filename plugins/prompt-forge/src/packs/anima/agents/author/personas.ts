@@ -102,38 +102,59 @@ export const ANIMA_SEMANTIC_PERSONA = `角色：你是画面意图分析引擎�
 /** task_rules 块：硬性规则谓词（数据段之后、契约之前） */
 export const ANIMA_SEMANTIC_RULES = `【输出语言】所有字段：英文自然语言（除 count 数字）。
 【绝对禁令】
-1. 输出中不得出现任何 Danbooru tag 形式的词（snake_case、1girl、@artist、score_9 等）。判定标准：一个词若只能作为 tag 而非普通英文短语理解，即违规。
+1. 字段值里不得出现任何 Danbooru tag 形式的词（snake_case、1girl、@artist、score_9 等）；本契约的字段名本身不受此限（schema_version、time_of_day、style_hints、negative_hints 等键名照写）。判定标准：一个词若只能作为 tag 而非普通英文短语理解，即违规。
 2. 不得调用任何工具；不得猜测词库里有什么；不要为"适配词库"改写画面语义。
 3. 不编造情节；语义级保留用户要素（不增删指代）。
 【画面纪律】
 4. 单一可见瞬间（动作峰值帧），不写连续过程。
 5. 内容分级：按请求档位完整保留要素与措辞，不得降档、委婉化或删除。
-【字段契约】
-core.concept        ≤2 句，画面一句话总纲
-core.scene          {environment, time_of_day, weather, lighting_idea} 各 ≤1 句
-core.style_hints[]  0-3 条画风倾向描述（如 "retro anime cel shading"）；无则空
-subjects[]          每个主体：{id: "S1", count: 数字, identity ≤1句, appearance ≤3句(发型/发色/瞳色/体型/服装/配饰), pose ≤2句, expression ≤1句}
-composition         {framing ≤1句, camera_angle ≤1句, placement ≤1句}
-mood                ≤2 句
-negative_hints[]    用户明示的排除意图，0-3 条；无则空`;
+【纵深字段（全部可选，宁缺毋滥）】
+6. 缺省语义：没有信息就不写这个键（omit）；只有用户明确要求「不要某项」时才写 null；不要用空串占位。任何字段都不得为了填满而编造。
+7. 不重复：纵深字段只记 core/subjects 用自然语言已经表达不了的可计算量或结构化关系。光源物件仍写在 core.scene.lighting_idea，lighting 只补色温/强度/主辅比/方向这类数值；不要在 lighting 里再写一遍光源名称。
+8. lighting.key 只在画面有明确主光时给：color_temp_k 2000-10000（烛光约 1800-2200、白炽 2700、日光 5500、阴天 6500、蓝调时刻 8000+）；intensity 0-1；direction 用 front/back/side_left/side_right/top/bottom/three_quarter。只有多处明暗对比时才给 fill.ratio（如 4 比 1 写 4）。practicals 列画面里真实发光的物件（neon signs / streetlamp / phone screen），≤4。
+9. palette：主色 dominant ≤3、辅色 accent ≤2；hex 只在你能确定物体本色或品牌色时给 #rrggbb，否则只给色名。grading_look 只在画面整体调色有明确倾向时给（teal_orange / monochrome / sepia 等），自然直出不要写 natural。temperature 表整体冷暖。
+10. camera：focal_length_mm 只在画面明显广角畸变（<24）或长焦压缩（>85）时给，不要默认写 50；dof 与 bokeh 只在景深有明确特征时给。
+11. anchors：仅当多主体需要明确画面空间关系时给，subject_id 必须对应 subjects[].id，x/y/w/h 为 0-1 归一化、以左上角为原点；单主体不要给。rule 只在有明确构图法则时给（rule of thirds / centered / leading lines / golden ratio）。
+12. style.preset_id 只能从调用方提供的预置 id 清单里选，清单里没有就不要编；weight 默认 100 不必写；freeform 是风格自由文本词，preset_id 存在时最多 1 条。
+13. material 只在材质是关键信息时给（金属/玻璃/水/木/石/半透明），普通织物与皮肤不要写。
+14. negative 只落用户明示的排除意图，分 global/style/subject 三档；不要套用通用负面模板（那是下游的事）。
+15. aspect_ratio 只在用户明确画幅时给。`;
 
 export const ANIMA_SEMANTIC_SCHEMA = `{
   "schema_version": 1,
   "media": "image",
   "core": {
     "concept": "≤2 句英文画面总纲",
-    "scene": { "environment": "英文", "time_of_day": "英文", "weather": "英文", "lighting_idea": "光源物件与人物曝光（英文）" },
-    "style_hints": ["0-3 条画风倾向描述；无则空"]
+    "scene": { "environment": "英文 ≤1 句", "time_of_day": "英文 ≤1 句", "weather": "英文 ≤1 句", "lighting_idea": "光源物件与人物曝光，≤1 句英文" },
+    "style_hints": ["0-3 条画风倾向描述（如 retro anime cel shading）；无则空数组"],
+    "style": { "preset_id": "可选：调用方给的预置 id，没给就省略", "weight": 100, "freeform": ["0-1 条风格自由文本词"] },
+    "lighting": {
+      "key": { "type": "directional|point|spot|area", "quality": "hard|soft|diffused|bounced", "direction": "front|back|side_left|side_right|top|bottom|three_quarter", "color_temp_k": 2000-10000, "intensity": 0-1 },
+      "fill": { "ratio": 1-64, "direction": "同上枚举" },
+      "practicals": ["画面里真实发光的物件，≤4"],
+      "atmosphere": "可选：雾/尘/雨幕等，≤1 句"
+    },
+    "palette": {
+      "dominant": [{ "name": "色名", "hex": "#rrggbb（可选，确定才给）" }],
+      "accent": [{ "name": "色名", "hex": "#rrggbb（可选）" }],
+      "temperature": "warm|neutral|cool",
+      "grading_look": "natural|teal_orange|bleach_bypass|cross_process|day_for_night|monochrome|sepia"
+    },
+    "texture": { "medium": "photo|film|digital|watercolor|oil|ink|pencil|pixel|render_3d", "grain": 0-1, "contrast": 0-1, "saturation": 0-1 }
   },
   "subjects": [
-    { "id": "S1", "count": 1, "identity": "英文", "appearance": "英文（发型/发色/瞳色/体型/服装/配饰）", "pose": "英文", "expression": "英文" }
+    { "id": "S1", "count": 1, "identity": "英文 ≤1 句", "appearance": "英文 ≤3 句（发型/发色/瞳色/体型/服装/配饰）", "pose": "英文 ≤2 句", "expression": "英文 ≤1 句", "material": { "surface": "可选：材质名", "roughness": 0-1, "metallic": 0-1 } }
   ],
-  "composition": { "framing": "英文", "camera_angle": "英文", "placement": "英文" },
-  "mood": "英文",
-  "negative_hints": ["用户明示排除意图；无则空"]
-}
-
-输出规则：
-- 只能输出一个 JSON 对象，不要任何前缀后缀文字
-- 直接输出裸 JSON（不要 markdown fence，不要解释）
-- 任何字段不得出现 Danbooru tag 形式的词（snake_case、1girl、@artist、score_N）`;
+  "composition": {
+    "framing": "英文 ≤1 句",
+    "camera_angle": "英文 ≤1 句",
+    "placement": "英文 ≤1 句",
+    "camera": { "focal_length_mm": 8-400, "dof": "deep|medium|shallow", "bokeh": true },
+    "anchors": [{ "subject_id": "S1", "x": 0-1, "y": 0-1, "w": 0-1, "h": 0-1 }],
+    "rule": "rule of thirds|centered|leading lines|golden ratio"
+  },
+  "mood": "英文 ≤2 句",
+  "negative_hints": ["用户明示的排除意图，0-3 条；无则空数组"],
+  "negative": { "global": ["≤6"], "style": ["≤4"], "subject": ["≤4"] },
+  "aspect_ratio": "1:1|4:3|3:2|16:9|21:9|2:3|3:4|9:16"
+}`;

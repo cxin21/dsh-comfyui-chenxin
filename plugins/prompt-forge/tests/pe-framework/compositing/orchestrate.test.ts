@@ -115,7 +115,6 @@ describe('orchestrateCompositing (agentic 三 LLM 管线)', () => {
       tags: [{ text: 'neon glow', source_concept: 'S1.pose' }],
       nl: 'She stands alone.',
       negative: [],
-      dropped_concepts: [],
     });
     const outcome = await orchestrateCompositing(
       V0,
@@ -151,7 +150,7 @@ describe('orchestrateCompositing (agentic 三 LLM 管线)', () => {
     expect(outcome.fallbackUsed).toBe(true);
   });
 
-  it('auditor needs_revision 持续 → loop_exhausted, ok=true, quality=degraded', async () => {
+  it('auditor needs_revision 持续 → loop_exhausted, ok=false, quality=degraded（I1：ok 不再对 degraded 说谎）', async () => {
     const outcome = await orchestrateCompositing(
       V0,
       'safe',
@@ -166,7 +165,9 @@ describe('orchestrateCompositing (agentic 三 LLM 管线)', () => {
     );
     expect(outcome.corrections).toBe(2);
     expect(outcome.advisories).toContain('loop_exhausted:true');
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：auditor needs_revision 持续且无兜底时 ok 必须为 false——
+    // 旧契约 ok=true 把「有产物」当成「产物可用」，审计判决被布尔短路。
+    expect(outcome.ok).toBe(false);
     expect(outcome.quality).toBe('degraded');
     expect(outcome.auditorFeedback[0]).toContain('express nocturnal mood');
   });
@@ -183,7 +184,8 @@ describe('orchestrateCompositing (agentic 三 LLM 管线)', () => {
       { minTags: 0 },
     );
     expect(outcome.fallbackUsed).toBe(true);
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：兜底稿不再冒充成功——ok=false，result 仍随行供消费方判收。
+    expect(outcome.ok).toBe(false);
     expect(outcome.quality).toBe('fallback');
     expect(outcome.advisories.some((a) => a.startsWith('writer_parse_failed'))).toBe(true);
     expect(outcome.positive).not.toContain('tall mature woman in'); // 碎片倾泻不复存在
@@ -243,6 +245,7 @@ describe('orchestrateCompositing (agentic 三 LLM 管线)', () => {
     expect(outcome.advisories).toContain('repair_unavailable:no_runner');
     expect(outcome.advisories).toContain('loop_exhausted:true');
     expect(outcome.fallbackUsed).toBe(true);
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：机审 critical + 兜底 ⇒ 不再谎报 ok=true。
+    expect(outcome.ok).toBe(false);
   });
 });

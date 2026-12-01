@@ -6,7 +6,7 @@
  *
  * 隐私边界（spec §3.2）：不落图片、不落 API key；input 只存 sha256 digest。
  * 大小与保留：debate_json ≤64KB（裁 minor findings 保 blocker/major，置 truncated:true），
- * final_output ≤32KB；generations 保留 90 天（写入时懒 prune），feedback 永久（孤儿允许）。
+ * final_output ≤256KB；generations 保留 90 天（写入时懒 prune），feedback 永久（孤儿允许）。
  */
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
@@ -29,6 +29,12 @@ export interface GenerationRow {
   enrich: 0 | 1;
   /** Task 14（spec §8）：预检定档的内容分级档位（safe|sensitive|explicit）——注意与 FeedbackRow.rating（1-5 人工评分）同名不同义 */
   rating?: Rating;
+  /** 2026-12-01 ③记账保真：出稿终态（completed/failed）——失败稿也落库 */
+  status?: string;
+  /** auditor（管线内嵌 LLM 审计）终判 verdict；与 judge_verdict（LLM judge 链）是两个独立事实源 */
+  auditor_verdict?: string;
+  /** 事实列：本次是否真的跑出过 LLM 判决（judge 链或 auditor 任一）——judge_mode 列只是请求档位 */
+  judge_executed?: boolean;
 }
 
 export interface FeedbackRow {
@@ -41,7 +47,9 @@ export interface FeedbackRow {
 }
 
 export const DEBATE_JSON_MAX = 64 * 1024;
-export const FINAL_OUTPUT_MAX = 32 * 1024;
+// 2026-12-01 ③：32KB 字节截断把 h3 storyboard 断在 ~19K 字符处（CJK 3 字节/字），
+// 质量回溯拿不到完整成稿。提到 256KB 字节；工具层 MAX_FEEDBACK_TEXT 同步放宽到 128K 字符。
+export const FINAL_OUTPUT_MAX = 256 * 1024;
 export const GENERATION_RETENTION_DAYS = 90;
 
 const SCHEMA = `
@@ -58,7 +66,10 @@ CREATE TABLE IF NOT EXISTS generations (
     debate_json TEXT,
     repair_rounds INTEGER,
     enrich INTEGER NOT NULL DEFAULT 0,
-    rating TEXT
+    rating TEXT,
+    status TEXT,
+    auditor_verdict TEXT,
+    judge_executed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_generations_created ON generations(created_at);
 CREATE TABLE IF NOT EXISTS feedback (
@@ -90,6 +101,28 @@ function ensureRatingColumn(db: DatabaseSync): void {
   }
 }
 
+/**
+ * 2026-12-01 ③记账保真：status / auditor_verdict / judge_executed 三列幂等迁移。
+ * 判决落库 + 失败稿也记账——质量信号从「只记成功的一半」补全为全量事实。
+ */
+function ensureAuditFactColumns(db: DatabaseSync): void {
+  try {
+    db.exec('ALTER TABLE generations ADD COLUMN status TEXT');
+  } catch {
+    // 列已存在——幂等
+  }
+  try {
+    db.exec('ALTER TABLE generations ADD COLUMN auditor_verdict TEXT');
+  } catch {
+    // 列已存在——幂等
+  }
+  try {
+    db.exec('ALTER TABLE generations ADD COLUMN judge_executed INTEGER NOT NULL DEFAULT 0');
+  } catch {
+    // 列已存在——幂等
+  }
+}
+
 /** 读写模式打开（relations.ts openOverlayDb 同款：mkdir -p + 建 schema，调用方负责 close） */
 function openDb(dbPath: string): DatabaseSync {
   mkdirSync(dirname(dbPath), { recursive: true });
@@ -97,6 +130,7 @@ function openDb(dbPath: string): DatabaseSync {
   db.exec(SCHEMA);
   ensureEnrichColumn(db);
   ensureRatingColumn(db);
+  ensureAuditFactColumns(db);
   return db;
 }
 
@@ -136,11 +170,16 @@ export function recordGeneration(dbPath: string, g: GenerationRow): void {
   pruneGenerations(dbPath);
   const db = openDb(dbPath);
   try {
+    // 2026-12-01 ③不变式守卫（I6 边界所有权）：judge_executed 在存储边界强制自洽——
+    // 行里带着任何判决（judge 链 verdict 或 auditor verdict）时 judge_executed 不得为 0。
+    // 推导优先在调用方做（recordGenerationSafe），这里兜底：调用方漏传也不许出现矛盾行。
+    const judgeExecuted = g.judge_executed === true || g.auditor_verdict !== undefined || g.judge_verdict !== undefined;
     db.prepare(
       `INSERT INTO generations
        (id, created_at, target, variant, judge_mode, input_digest, final_output,
-        judge_score, judge_verdict, debate_json, repair_rounds, enrich, rating)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        judge_score, judge_verdict, debate_json, repair_rounds, enrich, rating,
+        status, auditor_verdict, judge_executed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       g.id,
       g.created_at,
@@ -155,6 +194,9 @@ export function recordGeneration(dbPath: string, g: GenerationRow): void {
       g.repair_rounds ?? null,
       g.enrich,
       g.rating ?? null,
+      g.status ?? null,
+      g.auditor_verdict ?? null,
+      judgeExecuted ? 1 : 0,
     );
   } finally {
     db.close();
@@ -206,6 +248,10 @@ function rowToGeneration(r: Record<string, unknown>): GenerationRow {
   if (r.debate_json !== null && r.debate_json !== undefined) g.debate_json = String(r.debate_json);
   if (r.repair_rounds !== null && r.repair_rounds !== undefined) g.repair_rounds = Number(r.repair_rounds);
   if (r.rating !== null && r.rating !== undefined) g.rating = String(r.rating) as Rating;
+  // 2026-12-01 ③：三事实列读回（旧库行 NULL 兜底 undefined）
+  if (r.status !== null && r.status !== undefined) g.status = String(r.status);
+  if (r.auditor_verdict !== null && r.auditor_verdict !== undefined) g.auditor_verdict = String(r.auditor_verdict);
+  if (r.judge_executed !== null && r.judge_executed !== undefined) g.judge_executed = Number(r.judge_executed) === 1;
   return g;
 }
 

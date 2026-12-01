@@ -149,9 +149,10 @@ props = [{"id":"P1","name":"…","state_by_beat":{"B01":"初态→触发→末�
 ◆ 声音/配乐：overall_soundscape 描写环境音、动作声和非语言人声；non_diegetic_music 是观众听到而角色听不到的配乐。提到 BGM 时写可听细节（配器、速度、节奏、动态变化），不要只写抽象情绪；角色能听见的音乐写为场景内声音事件。
   数量：i2va/l2va 各 ≤1 张 composition_picture；fl2va ≤2 张。
 
-◆ continuity_handoff 四通道（仅非首 Beat 强制；首 Beat 可省）
+◆ shots[].continuity_handoff 四通道（每镜自己一个对象，禁写在 beat 级；仅非首 Beat 强制，首 Beat 可省）
   {"positions":"…","emotion":"…","props":"…","audio":"…"}
   四个字段都要非空字符串（无道具写「无」，不可留空、不可省略对象）。
+  ✗ 只写在 beats[B02].continuity_handoff 上、而 shots[B02-S1]/[B02-S2] 里没有，会被机检判 critical（每个非首 Beat 的每个 shot 都要各自带一份）。
 
 ◆ shots[].camera（必填，且必须含运动语汇）
   中文：推/拉/摇/移/跟/甩/晃/环绕/升降/手持/静止/升/降
@@ -543,7 +544,7 @@ export const REPAIRER_PERSONA = `角色：你是 H3 镜头修复引擎。输入 
 - 单维失败只修该维（多门同时违规时逐门修复）
 - 两次同类失败 → 上报结构问题（改 Beat 结构/锚点，不在 prompt 层硬修）
 - DirectingIR 蓝图默认冻结。唯一例外是 purpose_tag：仅当当前 tag 无效，或其合法时长区间与本镜时长冲突，且另一个有效 tag 更准确描述已有镜头内容时，才可修正分类；不得为了绕过时长门而换标签。最终仍按原 DURATION_RANGES 复审。
-- 其他蓝图字段（id/stage/reference_plan/continuity_handoff/direction/shot_intent）不可改
+- 其他蓝图字段（id/stage/reference_plan/direction/shot_intent）不可改；continuity_handoff 常规不动，但当 G-handoff/G-schema finding 点名它时，补齐或下移到被点名的 shot 就是本次该做的修复
 - 新引入 tag 必须经工具验证
 
 【负面清单】

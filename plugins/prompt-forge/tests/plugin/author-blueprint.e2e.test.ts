@@ -44,7 +44,8 @@ describe('Anima pack BlueprintV1 lifecycle', () => {
     expect(analyzeBlueprintIncremental).toHaveBeenCalledWith(previous, 'a girl on a rooftop at dusk', undefined);
     expect(saveBlueprint).toHaveBeenCalledWith('saved-blueprint', expect.objectContaining({ media: 'image' }));
     expect(runIntent).not.toHaveBeenCalled();
-    expect(outcome.ok).toBe(true);
+    // 2026-12-01 I1：本用例 writer 缺席 → 兜底稿不冒充成功；蓝图链路断言不受影响
+    expect(outcome.ok).toBe(false);
     expect(outcome.authorRecord?.topLevel?.blueprint_id).toBe('saved-blueprint');
     expect(outcome.authorRecord?.stage.targetSlotHint).toBe('t2i.prompt');
   });
